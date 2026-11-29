@@ -2010,7 +2010,7 @@
     // Live YouTube Search & Trending API (local test server on :3001, or Cloudflare Worker in prod)
     const SONORA_YT_API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         ? `${window.location.protocol}//${window.location.hostname}:3001`
-        : '';
+        : 'https://sonora-yt-search.vayutripathi.workers.dev';
 
     const liveSearchCache = new Map();
 
