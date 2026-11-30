@@ -115,7 +115,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=47">
+    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=51">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:title" content="Sonora — Ad-Free YouTube Music Streaming & Background Audio Player | Arcade Hub">
@@ -585,8 +585,7 @@
                     <span class="ytm-brand-text">Premium</span>
                 </button>
                 <div class="ytm-header-actions">
-                    <button type="button" class="ytm-hdr-icon-btn" id="ytm-search-toggle-btn" title="Search videos" aria-label="Search">🔍</button>
-                    <button type="button" class="ytm-hdr-icon-btn" id="ytm-paste-toggle-btn" title="Paste YouTube link" aria-label="Add link">➕</button>
+                    <button type="button" class="ytm-hdr-icon-btn" id="ytm-search-toggle-btn" title="Search YouTube" aria-label="Search">🔍</button>
                     <button type="button" class="ytm-exit-pill" id="ytm-exit-btn" title="Back to Sonora UI">🎵 Sonora</button>
                 </div>
             </header>
@@ -633,7 +632,7 @@
             <!-- Main Scrollable Video Feed / More Menu -->
             <div class="ytm-feed" id="ytm-feed"></div>
 
-            <!-- Fixed YT Bottom Navigation Bar (Home, Liked, +, Saved, Library) -->
+            <!-- Fixed YT Bottom Navigation Bar (Home, Liked, Saved) -->
             <nav class="ytm-bottom-nav" id="ytm-bottom-nav" aria-label="Bottom Navigation">
                 <button type="button" class="ytm-nav-item active" data-ytm-nav="home">
                     <span class="ytm-nav-icon">🏠</span>
@@ -643,16 +642,9 @@
                     <span class="ytm-nav-icon">❤️</span>
                     <span class="ytm-nav-label">Liked</span>
                 </button>
-                <button type="button" class="ytm-nav-item ytm-nav-add" data-ytm-nav="add" aria-label="Add YouTube Link">
-                    <span class="ytm-nav-plus">＋</span>
-                </button>
                 <button type="button" class="ytm-nav-item" data-ytm-nav="saved">
                     <span class="ytm-nav-icon">🔖</span>
                     <span class="ytm-nav-label">Saved</span>
-                </button>
-                <button type="button" class="ytm-nav-item" data-ytm-nav="library">
-                    <span class="ytm-nav-icon">📁</span>
-                    <span class="ytm-nav-label">Library</span>
                 </button>
             </nav>
         </div>
@@ -698,7 +690,7 @@
     <!-- Scripts -->
     <script src="shared/ambient-geo.js?v=3"></script>
     <script src="shared/device-experience.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=52"></script>
+    <script src="sonora-frontend/sonora.js?v=58"></script>
     <script src="shared/pwa-setup.js?v=326"></script>
 </body>
 </html>
