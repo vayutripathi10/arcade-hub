@@ -1494,6 +1494,7 @@ body.sonora-fs-active .player-pane {
 .sonora-toast.show {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+    z-index: 99999;
 }
 
 /* IN-APP ARCADE HUB BROWSER (UNINTERRUPTED MUSIC) */
@@ -4570,4 +4571,51 @@ body.eco-mode .player-pane {
         font-size: 0.54rem;
         padding: 1px 4px;
     }
+}
+
+.yt-live-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 2px 6px 6px 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.yt-live-act-btn {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: #cbd5e1;
+    font-size: 0.78rem;
+    padding: 3px 0;
+    border-radius: 5px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.yt-live-act-btn:hover,
+.yt-live-act-btn:active {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.ytm-queue-clear-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.8rem;
+    color: #aaaaaa;
+}
+
+.ytm-queue-clear-btn {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
 }
