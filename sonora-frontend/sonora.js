@@ -2063,6 +2063,8 @@
             };
             const card = document.createElement('article');
             card.className = 'yt-live-card';
+            const isFav = STATE.favorites.includes(track.videoId);
+            const isSaved = STATE.items.some(i => i.videoId === track.videoId);
             card.innerHTML = `
                 <div class="yt-live-thumb-wrap">
                     <img src="${escapeHtml(track.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">
@@ -2072,11 +2074,38 @@
                     <div class="yt-live-title">${escapeHtml(track.title)}</div>
                     <div class="yt-live-channel">${escapeHtml(track.channel)}</div>
                 </div>
+                <div class="yt-live-actions">
+                    <button type="button" class="yt-live-act-btn yt-live-like" title="Like / Favorite">${isFav ? '❤️' : '🤍'}</button>
+                    <button type="button" class="yt-live-act-btn yt-live-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
+                    <button type="button" class="yt-live-act-btn yt-live-queue" title="Add to Queue">➕</button>
+                </div>
             `;
             attachThumbnailFallback(card.querySelector('img'), track.videoId);
-            card.addEventListener('click', () => {
+            card.addEventListener('click', (e) => {
+                if (e.target.closest('.yt-live-actions')) return;
                 if (typeof onSelectTrack === 'function') onSelectTrack(track);
                 else playTrack(track);
+            });
+            card.querySelector('.yt-live-like').addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleFavorite(track);
+            });
+            card.querySelector('.yt-live-save').addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = STATE.items.findIndex(i => i.videoId === track.videoId);
+                if (idx > -1) {
+                    STATE.items.splice(idx, 1);
+                    showToast('Removed from Saved');
+                } else {
+                    STATE.items.unshift(track);
+                    showToast('Saved to library 🔖');
+                }
+                saveState();
+                renderAll();
+            });
+            card.querySelector('.yt-live-queue').addEventListener('click', (e) => {
+                e.stopPropagation();
+                addToQueue(track);
             });
             grid.appendChild(card);
         });
@@ -3535,9 +3564,41 @@
             const npSub = document.getElementById('ytm-np-sub');
             const npLikeBtn = document.getElementById('ytm-np-like');
             const npSaveBtn = document.getElementById('ytm-np-save');
+            const npQueueBtn = document.getElementById('ytm-np-queue');
             const npShareBtn = document.getElementById('ytm-np-share');
             const npNextBtn = document.getElementById('ytm-np-next');
             const npFullBtn = document.getElementById('ytm-np-full');
+
+            const getActiveOrResumedTrack = () => {
+                if (STATE.activeTrack && STATE.activeTrack.videoId) return STATE.activeTrack;
+                if (STATE.activeVideoId) {
+                    return {
+                        id: `yt-${STATE.activeVideoId}`,
+                        videoId: STATE.activeVideoId,
+                        title: (npTitle && npTitle.textContent) || `YouTube Video · ${STATE.activeVideoId}`,
+                        category: 'YouTube',
+                        thumbnail: `https://i.ytimg.com/vi/${encodeURIComponent(STATE.activeVideoId)}/hqdefault.jpg`
+                    };
+                }
+                return null;
+            };
+
+            const toggleSaveTrack = (track) => {
+                if (!track || !track.videoId) {
+                    showToast('Select or play a video first');
+                    return;
+                }
+                const idx = STATE.items.findIndex(i => i.videoId === track.videoId);
+                if (idx > -1) {
+                    STATE.items.splice(idx, 1);
+                    showToast('Removed from Saved');
+                } else {
+                    STATE.items.unshift(track);
+                    showToast('Saved to library 🔖');
+                }
+                saveState();
+                renderAll();
+            };
 
             if (!triggerBtn || !shell || !feedEl) return;
 
@@ -3624,7 +3685,8 @@
                         </div>
                         <div class="ytm-card-actions">
                             <button type="button" class="ytm-card-act-btn ytm-act-like" title="Like">${isFav ? '❤️' : '🤍'}</button>
-                            <button type="button" class="ytm-card-act-btn ytm-act-save" title="Save">${isSaved ? '✅' : '🔖'}</button>
+                            <button type="button" class="ytm-card-act-btn ytm-act-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
+                            <button type="button" class="ytm-card-act-btn ytm-act-queue" title="Add to Queue">➕</button>
                             <button type="button" class="ytm-card-act-btn ytm-act-share" title="Copy Link">🔗</button>
                         </div>
                     </div>
@@ -3652,14 +3714,12 @@
 
                 card.querySelector('.ytm-act-save').addEventListener('click', (e) => {
                     e.stopPropagation();
-                    if (!STATE.items.some(i => i.videoId === track.videoId)) {
-                        STATE.items.unshift(track);
-                        saveState();
-                        renderAll();
-                        showToast('Saved to library 🔖');
-                    } else {
-                        showToast('Already in Saved ✅');
-                    }
+                    toggleSaveTrack(track);
+                });
+
+                card.querySelector('.ytm-act-queue').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    addToQueue(track);
                 });
 
                 card.querySelector('.ytm-act-share').addEventListener('click', async (e) => {
@@ -3763,7 +3823,10 @@
                     const activeLib = getActiveLibrary();
                     tracks = (activeLib && activeLib.videos) || [];
                 } else if (currentSection === 'liked') {
-                    const knownPool = [...getAllSongsList(), ...(STATE.history || [])];
+                    const liveItems = (STATE.liveSearchResults && Array.isArray(STATE.liveSearchResults.items))
+                        ? STATE.liveSearchResults.items
+                        : [];
+                    const knownPool = [...getAllSongsList(), ...(STATE.history || []), ...liveItems];
                     tracks = (STATE.favorites || []).map(fav => {
                         const vid = typeof fav === 'string' ? fav : (fav && fav.videoId);
                         if (!vid) return null;
@@ -3778,12 +3841,26 @@
                     tracks = STATE.items || [];
                 } else if (currentSection === 'queue') {
                     tracks = STATE.queue || [];
+                    if (tracks.length) {
+                        const qBar = document.createElement('div');
+                        qBar.className = 'ytm-queue-clear-bar';
+                        qBar.innerHTML = `<span>${tracks.length} track${tracks.length === 1 ? '' : 's'} in queue</span><button type="button" class="ytm-queue-clear-btn">Clear Queue</button>`;
+                        qBar.querySelector('.ytm-queue-clear-btn').addEventListener('click', () => {
+                            STATE.queue = [];
+                            saveState();
+                            renderAll();
+                            showToast('Queue cleared');
+                        });
+                        feedEl.appendChild(qBar);
+                    }
                 } else if (currentSection === 'history') {
                     tracks = STATE.history || [];
                 }
 
-                // When a video is playing, show other videos below it (active one stays in top player)
-                const listTracks = STATE.activeVideoId
+                // In feed sections (Home / Music / Library), hide the currently playing video below the top player;
+                // in Liked / Saved / Queue / History, always show all matching items including the active track.
+                const hideActiveInFeed = currentSection === 'home' || currentSection === 'music' || currentSection === 'library';
+                const listTracks = (hideActiveInFeed && STATE.activeVideoId)
                     ? tracks.filter(t => t && t.videoId !== STATE.activeVideoId)
                     : tracks;
 
@@ -3905,18 +3982,27 @@
 
             if (npLikeBtn) {
                 npLikeBtn.addEventListener('click', () => {
-                    if (STATE.activeTrack) toggleFavorite(STATE.activeTrack);
+                    const track = getActiveOrResumedTrack();
+                    if (!track) {
+                        showToast('Play a video first to like ❤️');
+                        return;
+                    }
+                    toggleFavorite(track);
                 });
             }
             if (npSaveBtn) {
                 npSaveBtn.addEventListener('click', () => {
-                    if (!STATE.activeTrack) return;
-                    if (!STATE.items.some(i => i.videoId === STATE.activeTrack.videoId)) {
-                        STATE.items.unshift(STATE.activeTrack);
-                        saveState();
-                        renderAll();
-                        showToast('Saved 🔖');
+                    toggleSaveTrack(getActiveOrResumedTrack());
+                });
+            }
+            if (npQueueBtn) {
+                npQueueBtn.addEventListener('click', () => {
+                    const track = getActiveOrResumedTrack();
+                    if (!track) {
+                        showToast('Play a video first to queue ➕');
+                        return;
                     }
+                    addToQueue(track);
                 });
             }
             if (npShareBtn) npShareBtn.addEventListener('click', shareActiveTrack);
