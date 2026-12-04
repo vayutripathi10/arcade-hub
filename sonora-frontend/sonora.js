@@ -3568,6 +3568,11 @@
             const npShareBtn = document.getElementById('ytm-np-share');
             const npNextBtn = document.getElementById('ytm-np-next');
             const npFullBtn = document.getElementById('ytm-np-full');
+            const libSideOverlay = document.getElementById('ytm-lib-side-overlay');
+            const libSideBackdrop = document.getElementById('ytm-lib-side-backdrop');
+            const libSideClose = document.getElementById('ytm-lib-side-close');
+            const libSideList = document.getElementById('ytm-lib-side-list');
+            const libSideCount = document.getElementById('ytm-lib-side-count');
 
             const getActiveOrResumedTrack = () => {
                 if (STATE.activeTrack && STATE.activeTrack.videoId) return STATE.activeTrack;
@@ -3776,6 +3781,9 @@
                 shell.classList.toggle('has-active-player', Boolean(STATE.activeVideoId || STATE.activeTrack));
                 mountPlayerToYtm();
                 updateNowPlayingBar();
+                if (libSideOverlay && !libSideOverlay.hasAttribute('hidden')) {
+                    renderLibSideList();
+                }
 
                 if (currentSection === 'more') {
                     renderMoreSection();
@@ -3893,6 +3901,7 @@
                 document.documentElement.classList.add('is-yt-mobile-ui');
                 document.body.classList.add('is-yt-mobile-ui');
                 shell.removeAttribute('hidden');
+                if (drawer) drawer.removeAttribute('hidden');
                 renderYtmView();
             };
 
@@ -3909,11 +3918,88 @@
             if (exitBtn) exitBtn.addEventListener('click', exitYtm);
             if (exitBrandBtn) exitBrandBtn.addEventListener('click', exitYtm);
 
+            const renderLibSideList = () => {
+                if (!libSideList) return;
+                const allTracks = getAllSongsList();
+                if (libSideCount) libSideCount.textContent = String(allTracks.length);
+                libSideList.innerHTML = '';
+                if (!allTracks.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'ytm-empty-state';
+                    empty.textContent = 'No library tracks available yet.';
+                    libSideList.appendChild(empty);
+                    return;
+                }
+                allTracks.forEach(track => {
+                    const row = document.createElement('div');
+                    const isPlaying = STATE.activeVideoId === track.videoId;
+                    const isFav = STATE.favorites.includes(track.videoId);
+                    row.className = `ytm-lib-side-item${isPlaying ? ' playing' : ''}`;
+                    const thumb = track.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/hqdefault.jpg`;
+                    const subText = track._libName || track.category || 'Sonora Library';
+                    row.innerHTML = `
+                        <img class="ytm-lib-side-thumb" src="${escapeHtml(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                        <div class="ytm-lib-side-meta">
+                            <div class="ytm-lib-side-name">${escapeHtml(track.title || track.videoId)}</div>
+                            <div class="ytm-lib-side-sub">${escapeHtml(subText)}${isPlaying ? ' · ▶ Playing' : ''}</div>
+                        </div>
+                        <div class="ytm-lib-side-actions">
+                            <button type="button" class="ytm-side-act-btn ytm-side-fav-btn" title="Favorite / Like" aria-label="Favorite">${isFav ? '❤️' : '🤍'}</button>
+                            <button type="button" class="ytm-side-act-btn ytm-side-queue-btn" title="Add to Queue" aria-label="Add to Queue">➕</button>
+                        </div>
+                    `;
+                    attachThumbnailFallback(row.querySelector('.ytm-lib-side-thumb'), track.videoId);
+                    row.addEventListener('click', (e) => {
+                        if (e.target.closest('.ytm-lib-side-actions')) return;
+                        if (STATE.experienceMode === 'audio') STATE.experienceMode = 'video';
+                        playTrack(track);
+                        mountPlayerToYtm();
+                        updateNowPlayingBar();
+                        shell.classList.add('has-active-player');
+                        closeLibSideDrawer();
+                    });
+                    row.querySelector('.ytm-side-fav-btn').addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        toggleFavorite(track);
+                    });
+                    row.querySelector('.ytm-side-queue-btn').addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        addToQueue(track);
+                    });
+                    libSideList.appendChild(row);
+                });
+            };
+
+            const openLibSideDrawer = () => {
+                if (!libSideOverlay) return;
+                renderLibSideList();
+                libSideOverlay.removeAttribute('hidden');
+                requestAnimationFrame(() => libSideOverlay.classList.add('open'));
+            };
+
+            const closeLibSideDrawer = () => {
+                if (!libSideOverlay) return;
+                libSideOverlay.classList.remove('open');
+                setTimeout(() => {
+                    if (!libSideOverlay.classList.contains('open')) {
+                        libSideOverlay.setAttribute('hidden', '');
+                    }
+                }, 220);
+            };
+
+            if (libSideBackdrop) libSideBackdrop.addEventListener('click', closeLibSideDrawer);
+            if (libSideClose) libSideClose.addEventListener('click', closeLibSideDrawer);
+
             if (topTabsEl) {
                 topTabsEl.querySelectorAll('.ytm-top-tab').forEach(btn => {
                     btn.addEventListener('click', () => {
+                        const tab = btn.dataset.ytmTab;
+                        if (tab === 'library') {
+                            openLibSideDrawer();
+                            return;
+                        }
                         ytmSearchQuery = '';
-                        setSection(btn.dataset.ytmTab);
+                        setSection(tab);
                     });
                 });
             }
@@ -3944,7 +4030,6 @@
 
             if (drawerClose && drawer) {
                 drawerClose.addEventListener('click', () => {
-                    drawer.setAttribute('hidden', '');
                     if (drawerInput) drawerInput.value = '';
                     if (drawerSubmit) drawerSubmit.classList.remove('has-text');
                     if (ytmSearchQuery) {
@@ -3962,7 +4047,7 @@
                     if (drawerMode === 'add' || getVideoId(val)) {
                         if (addSongsToLibrary(val, STATE.activeLibraryId, true)) {
                             drawerInput.value = '';
-                            if (drawer) drawer.setAttribute('hidden', '');
+                            if (drawerSubmit) drawerSubmit.classList.remove('has-text');
                             mountPlayerToYtm();
                             updateNowPlayingBar();
                             renderYtmView();
@@ -4014,6 +4099,11 @@
             }
 
             window._syncYouTubeMobileUI = renderYtmView;
+
+            // Default to Premium Mode on mobile viewports (<= 900px)
+            if (window.innerWidth <= 900) {
+                enterYtm();
+            }
         })();
 
         // Background play helper (silent WAV audio keeps WebAudio / MediaSession alive on mobile)
