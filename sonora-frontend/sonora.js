@@ -2112,15 +2112,21 @@
         return grid;
     }
 
-    async function fetchLiveYouTubeTrending() {
-        if (!SONORA_YT_API_BASE) return [];
+    async function fetchLiveYouTubeTrending(forceRefresh = false) {
+        if (!SONORA_YT_API_BASE) return { items: [], region: '', source: '' };
         try {
-            const res = await fetch(`${SONORA_YT_API_BASE}/trending`);
-            if (!res.ok) return [];
+            const qs = forceRefresh ? '?refresh=1' : '';
+            const res = await fetch(`${SONORA_YT_API_BASE}/trending${qs}`);
+            if (!res.ok) return { items: [], region: '', source: '' };
             const data = await res.json();
-            return Array.isArray(data.items) ? data.items : [];
+            return {
+                items: Array.isArray(data.items) ? data.items : [],
+                region: data.region || '',
+                source: data.source || '',
+                updatedAt: data.updatedAt || ''
+            };
         } catch {
-            return [];
+            return { items: [], region: '', source: '' };
         }
     }
 
@@ -3611,6 +3617,123 @@
             let currentSection = 'home'; // 'home' | 'music' | 'queue' | 'history' | 'more' | 'liked' | 'saved' | 'library'
             let ytmSearchQuery = '';
             let drawerMode = 'search'; // 'search' | 'add'
+            const YTM_TRENDING_TTL_MS = 60 * 60 * 1000;
+            const ytmTrendingState = { items: [], loading: false, fetchedAt: 0, region: '' };
+
+            const loadYtmTrending = async (force = false) => {
+                if (!SONORA_YT_API_BASE || ytmTrendingState.loading) return;
+                if (!force && ytmTrendingState.fetchedAt && (Date.now() - ytmTrendingState.fetchedAt) < YTM_TRENDING_TTL_MS && ytmTrendingState.items.length) {
+                    return;
+                }
+                ytmTrendingState.loading = true;
+                if (isYtmActive && currentSection === 'home' && !ytmSearchQuery) renderYtmView();
+                const res = await fetchLiveYouTubeTrending(force);
+                ytmTrendingState.loading = false;
+                ytmTrendingState.fetchedAt = Date.now();
+                if (res && Array.isArray(res.items) && res.items.length) {
+                    ytmTrendingState.items = res.items;
+                    ytmTrendingState.region = res.region || ytmTrendingState.region;
+                }
+                if (isYtmActive && currentSection === 'home' && !ytmSearchQuery) renderYtmView();
+            };
+
+            const renderYtmTrendingSection = () => {
+                if (!SONORA_YT_API_BASE) return;
+                const stale = !ytmTrendingState.fetchedAt || (Date.now() - ytmTrendingState.fetchedAt) >= YTM_TRENDING_TTL_MS;
+                if (stale && !ytmTrendingState.loading) {
+                    loadYtmTrending(false);
+                }
+                if (!ytmTrendingState.loading && !ytmTrendingState.items.length) return;
+
+                const section = document.createElement('section');
+                section.className = 'ytm-trending-section';
+                section.id = 'ytm-trending-section';
+
+                const header = document.createElement('div');
+                header.className = 'ytm-trending-header';
+                const regionBadge = ytmTrendingState.region ? `<span class="ytm-trending-region">${escapeHtml(ytmTrendingState.region)}</span>` : '';
+                header.innerHTML = `
+                    <div class="ytm-trending-title-wrap">
+                        <span class="ytm-trending-title">🔥 Trending Now</span>
+                        ${regionBadge}
+                    </div>
+                    <button type="button" class="ytm-trending-refresh" title="Refresh Trending" aria-label="Refresh Trending">↻</button>
+                `;
+                header.querySelector('.ytm-trending-refresh').addEventListener('click', () => {
+                    loadYtmTrending(true);
+                    showToast('Refreshing trending videos…');
+                });
+                section.appendChild(header);
+
+                const strip = document.createElement('div');
+                strip.className = 'ytm-trending-strip';
+
+                if (ytmTrendingState.loading && !ytmTrendingState.items.length) {
+                    for (let i = 0; i < 4; i++) {
+                        const sk = document.createElement('div');
+                        sk.className = 'ytm-trending-card ytm-trending-skeleton';
+                        sk.innerHTML = `<div class="ytm-trending-thumb-wrap"></div><div class="ytm-trending-meta"><div class="ytm-sk-line"></div><div class="ytm-sk-line short"></div></div>`;
+                        strip.appendChild(sk);
+                    }
+                } else {
+                    ytmTrendingState.items.forEach(yt => {
+                        const track = {
+                            id: `yt-${yt.videoId}`,
+                            videoId: yt.videoId,
+                            title: yt.title || `YouTube Video (${yt.videoId})`,
+                            category: yt.channel || 'Trending',
+                            channel: yt.channel || 'YouTube',
+                            duration: yt.duration || '',
+                            thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
+                        };
+                        const isFav = STATE.favorites.includes(track.videoId);
+                        const isSaved = STATE.items.some(i => i.videoId === track.videoId);
+                        const isPlaying = STATE.activeVideoId === track.videoId;
+                        const card = document.createElement('article');
+                        card.className = `ytm-trending-card${isPlaying ? ' playing' : ''}`;
+                        card.innerHTML = `
+                            <div class="ytm-trending-thumb-wrap">
+                                <img src="${escapeHtml(track.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                                ${track.duration ? `<span class="ytm-trending-dur">${escapeHtml(track.duration)}</span>` : ''}
+                            </div>
+                            <div class="ytm-trending-meta">
+                                <div class="ytm-trending-name">${escapeHtml(track.title)}</div>
+                                <div class="ytm-trending-sub">${escapeHtml(track.channel)}</div>
+                            </div>
+                            <div class="ytm-trending-actions">
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-like" title="Like / Favorite">${isFav ? '❤️' : '🤍'}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-queue" title="Add to Queue">➕</button>
+                            </div>
+                        `;
+                        attachThumbnailFallback(card.querySelector('img'), track.videoId);
+                        card.addEventListener('click', (e) => {
+                            if (e.target.closest('.ytm-trending-actions')) return;
+                            if (STATE.experienceMode === 'audio') STATE.experienceMode = 'video';
+                            playTrack(track);
+                            mountPlayerToYtm();
+                            updateNowPlayingBar();
+                            shell.classList.add('has-active-player');
+                        });
+                        card.querySelector('.ytm-tr-like').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            toggleFavorite(track);
+                        });
+                        card.querySelector('.ytm-tr-save').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            toggleSaveTrack(track);
+                        });
+                        card.querySelector('.ytm-tr-queue').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            addToQueue(track);
+                        });
+                        strip.appendChild(card);
+                    });
+                }
+
+                section.appendChild(strip);
+                feedEl.appendChild(section);
+            };
 
             const restorePlayerToPane = () => {
                 if (DOM.playerContainer && DOM.playerPane && DOM.playerContainer.parentElement !== DOM.playerPane) {
@@ -3826,7 +3949,14 @@
 
                 let tracks = [];
                 if (currentSection === 'home') {
+                    renderYtmTrendingSection();
                     tracks = getAllSongsList();
+                    if (tracks.length) {
+                        const libHdr = document.createElement('div');
+                        libHdr.className = 'ytm-section-divider';
+                        libHdr.textContent = '📁 Your Library';
+                        feedEl.appendChild(libHdr);
+                    }
                 } else if (currentSection === 'music' || currentSection === 'library') {
                     const activeLib = getActiveLibrary();
                     tracks = (activeLib && activeLib.videos) || [];
@@ -3834,7 +3964,7 @@
                     const liveItems = (STATE.liveSearchResults && Array.isArray(STATE.liveSearchResults.items))
                         ? STATE.liveSearchResults.items
                         : [];
-                    const knownPool = [...getAllSongsList(), ...(STATE.history || []), ...liveItems];
+                    const knownPool = [...getAllSongsList(), ...(STATE.history || []), ...liveItems, ...(ytmTrendingState.items || [])];
                     tracks = (STATE.favorites || []).map(fav => {
                         const vid = typeof fav === 'string' ? fav : (fav && fav.videoId);
                         if (!vid) return null;
@@ -3897,6 +4027,9 @@
             };
 
             const enterYtm = () => {
+                if (STATE.experienceMode === 'audio') {
+                    setExperienceMode('video');
+                }
                 isYtmActive = true;
                 document.documentElement.classList.add('is-yt-mobile-ui');
                 document.body.classList.add('is-yt-mobile-ui');
@@ -3915,8 +4048,18 @@
             };
 
             triggerBtn.addEventListener('click', enterYtm);
-            if (exitBtn) exitBtn.addEventListener('click', exitYtm);
-            if (exitBrandBtn) exitBrandBtn.addEventListener('click', exitYtm);
+            if (exitBtn) {
+                exitBtn.addEventListener('click', () => {
+                    exitYtm();
+                    setExperienceMode('audio');
+                });
+            }
+            if (exitBrandBtn) {
+                exitBrandBtn.addEventListener('click', () => {
+                    ytmSearchQuery = '';
+                    setSection('home');
+                });
+            }
 
             const renderLibSideList = () => {
                 if (!libSideList) return;
