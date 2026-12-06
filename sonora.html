@@ -115,7 +115,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=56">
+    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=62">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:title" content="Sonora — Ad-Free YouTube Music Streaming & Background Audio Player | Arcade Hub">
@@ -177,7 +177,6 @@
                     </svg>
                 </a>
                 <div class="sonora-brand">
-                    <div class="sonora-brand-icon">🎵</div>
                     <span>Sonora</span>
                 </div>
             </div>
@@ -189,9 +188,25 @@
             </form>
 
             <div class="header-right">
-                <button class="action-icon-btn" id="bg-play-btn" title="Toggle Background Audio Support" aria-label="Background audio">
-                    🎧
-                </button>
+                <div class="mode-dropdown" id="main-mode-dropdown">
+                    <button type="button" class="mode-dropdown-trigger is-audio" id="main-mode-trigger" aria-haspopup="menu" aria-expanded="false" title="Switch Mode">
+                        <span class="mode-dd-icon" id="main-mode-icon">🎧</span>
+                        <span class="mode-dd-label" id="main-mode-label">Audio</span>
+                        <span class="mode-dd-caret" aria-hidden="true">▾</span>
+                    </button>
+                    <div class="mode-dropdown-menu" id="main-mode-menu" role="menu" hidden>
+                        <button type="button" class="mode-dd-item" data-switch-mode="sonora" role="menuitem">
+                            <span class="yt-prem-play-badge" aria-hidden="true">▶</span>
+                            <span class="mode-dd-item-text">Sonora</span>
+                            <span class="mode-dd-check" aria-hidden="true"></span>
+                        </button>
+                        <button type="button" class="mode-dd-item active" data-switch-mode="audio" role="menuitem">
+                            <span>🎧</span>
+                            <span class="mode-dd-item-text">Audio</span>
+                            <span class="mode-dd-check" aria-hidden="true">✓</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -207,7 +222,7 @@
                     </button>
                     <button type="button" class="exp-mode-btn" id="exp-mode-audio" data-exp-mode="audio" role="tab" aria-selected="false" title="Spotify-Style Pure Audio Music Player (Hides Video)">
                         <span class="exp-mode-icon">🎧</span>
-                        <span class="exp-mode-label">Audio Only</span>
+                        <span class="exp-mode-label">Audio</span>
                         <span class="exp-mode-pill">MUSIC</span>
                     </button>
                     <button type="button" class="exp-mode-btn exp-mode-premium-btn" id="yt-premium-toggle-btn" data-exp-mode="premium" role="tab" aria-selected="false" title="Switch to Sonora Video App UI">
@@ -576,40 +591,70 @@
             </section>
         </main>
 
-        <!-- MOBILE YOUTUBE PREMIUM APP SHELL (Mobile-only when Premium button is active) -->
+        <!-- MOBILE YOUTUBE PREMIUM APP SHELL (Unified clean top bar identical to Audio mode) -->
         <div class="ytm-shell" id="ytm-shell" aria-label="YouTube Mobile UI" hidden>
-            <!-- YT Top Header -->
-            <header class="ytm-header">
-                <button type="button" class="ytm-brand-btn" id="ytm-exit-brand-btn" title="Sonora Home">
-                    <span class="ytm-red-play" aria-hidden="true">▶</span>
-                    <span class="ytm-brand-text">Sonora</span>
-                </button>
-                <div class="ytm-header-actions">
-                    <a href="/" class="ytm-hdr-icon-btn ytm-hub-home-btn" id="ytm-arcade-home-btn" title="Go to Arcade Hub Home" aria-label="Go to Arcade Hub Home">
+            <!-- Unified Top App Header (Identical to Audio Mode) -->
+            <header class="sonora-header ytm-unified-header" id="ytm-drawer">
+                <div class="header-left">
+                    <a href="/" class="home-icon-btn" id="ytm-arcade-home-btn" title="Go to Home Screen" aria-label="Go to Home Screen">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M3 10.5L12 3l9 7.5"></path>
                             <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"></path>
                         </svg>
                     </a>
-                    <button type="button" class="ytm-exit-pill" id="ytm-exit-btn" title="Switch to Audio Only Mode">🎧 Audio</button>
+                    <button type="button" class="sonora-brand ytm-brand-reset" id="ytm-exit-brand-btn" title="Sonora Home">
+                        <span class="ytm-brand-text">Sonora</span>
+                    </button>
+                </div>
+
+                <form class="header-search-wrap" id="ytm-drawer-form">
+                    <input type="search" id="ytm-drawer-input" placeholder="Search YouTube videos…" aria-label="Search YouTube videos" autocomplete="off">
+                    <button type="button" class="search-clear-btn" id="ytm-drawer-close" title="Clear search" aria-label="Clear search" hidden>✕</button>
+                    <button type="submit" class="search-submit-btn" id="ytm-drawer-submit" title="Search YouTube" aria-label="Search">🔍</button>
+                </form>
+
+                <div class="header-right">
+                    <div class="mode-dropdown" id="ytm-mode-dropdown">
+                        <button type="button" class="mode-dropdown-trigger is-sonora" id="ytm-mode-trigger" aria-haspopup="menu" aria-expanded="false" title="Switch Mode">
+                            <span class="yt-prem-play-badge mode-dd-badge" aria-hidden="true">▶</span>
+                            <span class="mode-dd-label">Sonora</span>
+                            <span class="mode-dd-caret" aria-hidden="true">▾</span>
+                        </button>
+                        <div class="mode-dropdown-menu" id="ytm-mode-menu" role="menu" hidden>
+                            <button type="button" class="mode-dd-item active" data-switch-mode="sonora" role="menuitem">
+                                <span class="yt-prem-play-badge" aria-hidden="true">▶</span>
+                                <span class="mode-dd-item-text">Sonora</span>
+                                <span class="mode-dd-check" aria-hidden="true">✓</span>
+                            </button>
+                            <button type="button" class="mode-dd-item" data-switch-mode="audio" role="menuitem">
+                                <span>🎧</span>
+                                <span class="mode-dd-item-text">Audio</span>
+                                <span class="mode-dd-check" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </header>
 
-            <!-- Always-visible YouTube Search / Add Link Bar -->
-            <div class="ytm-drawer" id="ytm-drawer">
-                <form class="ytm-drawer-form" id="ytm-drawer-form">
-                    <input type="text" id="ytm-drawer-input" class="ytm-drawer-input" placeholder="Search YouTube videos…" autocomplete="off">
-                    <button type="submit" class="ytm-drawer-submit" id="ytm-drawer-submit">Go</button>
-                    <button type="button" class="ytm-drawer-close" id="ytm-drawer-close" aria-label="Clear search">✕</button>
-                </form>
+            <!-- Search Suggestions Dropdown (YouTube-style on search focus/input) -->
+            <div class="ytm-search-suggest" id="ytm-search-suggest" hidden role="listbox" aria-label="Search suggestions"></div>
+
+            <!-- Hidden legacy mode switcher container (mode switching is now in top bar dropdown) -->
+            <div class="ytm-mode-switcher-wrap" hidden>
+                <div class="experience-mode-switcher" role="tablist" aria-label="Player Experience Mode">
+                    <button type="button" class="exp-mode-btn" id="ytm-mode-video-btn" data-exp-mode="video" role="tab" aria-selected="false">Video &amp; Audio</button>
+                    <button type="button" class="exp-mode-btn" id="ytm-exit-btn" data-exp-mode="audio" role="tab" aria-selected="false">Audio</button>
+                    <button type="button" class="exp-mode-btn exp-mode-premium-btn active" id="ytm-mode-sonora-btn" data-exp-mode="premium" role="tab" aria-selected="true">Sonora</button>
+                </div>
             </div>
 
-            <!-- YT Top Sub-Tabs (Home, Library, Queue, History, More) -->
+            <!-- YT Top Sub-Tabs (Home, Subs, Music, Live, Podcast, More) -->
             <nav class="ytm-top-tabs" id="ytm-top-tabs" aria-label="YouTube Sections">
                 <button type="button" class="ytm-top-tab active" data-ytm-tab="home">Home</button>
-                <button type="button" class="ytm-top-tab" data-ytm-tab="library" id="ytm-library-drawer-btn">Library</button>
-                <button type="button" class="ytm-top-tab" data-ytm-tab="queue">Queue</button>
-                <button type="button" class="ytm-top-tab" data-ytm-tab="history">History</button>
+                <button type="button" class="ytm-top-tab" data-ytm-tab="subs">Subs</button>
+                <button type="button" class="ytm-top-tab" data-ytm-tab="music">Music</button>
+                <button type="button" class="ytm-top-tab" data-ytm-tab="live">Live</button>
+                <button type="button" class="ytm-top-tab" data-ytm-tab="podcast">Podcast</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="more">More</button>
             </nav>
 
@@ -711,7 +756,7 @@
     <!-- Scripts -->
     <script src="shared/ambient-geo.js?v=3"></script>
     <script src="shared/device-experience.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=65"></script>
+    <script src="sonora-frontend/sonora.js?v=69"></script>
     <script src="shared/pwa-setup.js?v=326"></script>
 </body>
 </html>

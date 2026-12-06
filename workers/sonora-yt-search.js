@@ -77,6 +77,30 @@ async function fetchTrendingFromYouTubeApi(apiKey, region) {
         }));
 }
 
+const WORKER_CATEGORY_QUERIES = {
+    trending: 'trending videos india music entertainment 2026',
+    music: 'latest bollywood punjabi hit songs 2026',
+    podcast: 'best hindi english podcasts interviews 2026',
+    comedy: 'stand up comedy india funny videos 2026',
+    live: 'lofi music live stream india news live',
+    subs: 'T-Series Sony Music India Tips Official latest songs 2026',
+    trailers: 'new bollywood hollywood movie trailers 2026'
+};
+
+async function fetchWorkerCategoryItems(category, env, region, limit = 14) {
+    let items = null;
+    if (env && env.YT_API_KEY && (category === 'trending' || category === 'music')) {
+        items = await fetchTrendingFromYouTubeApi(env.YT_API_KEY, region);
+    }
+    if (!items || !items.length) {
+        const q = WORKER_CATEGORY_QUERIES[category] || WORKER_CATEGORY_QUERIES.trending;
+        const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, { headers: YT_HEADERS });
+        const html = await ytRes.text();
+        items = extractVideosFromHtml(html, limit);
+    }
+    return items;
+}
+
 export default {
     async fetch(request, env, ctx) {
         if (request.method === 'OPTIONS') {
@@ -152,7 +176,72 @@ export default {
                 return response;
             }
 
-            return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending?region=IN'] }), {
+            if (url.pathname === '/feed') {
+                const category = (url.searchParams.get('category') || 'home').toLowerCase();
+                const rawRegion = (url.searchParams.get('region') || (request.cf && request.cf.country) || 'IN').toUpperCase();
+                const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
+                const cache = caches.default;
+                const cacheKey = new Request(`https://sonora-feed.internal/feed?category=${category}&region=${region}`, { method: 'GET' });
+                const cached = await cache.match(cacheKey);
+                if (cached) return cached;
+
+                let body;
+                if (category === 'home') {
+                    const [trending, music, podcast, comedy] = await Promise.all([
+                        fetchWorkerCategoryItems('trending', env, region, 10),
+                        fetchWorkerCategoryItems('music', env, region, 10),
+                        fetchWorkerCategoryItems('podcast', env, region, 8),
+                        fetchWorkerCategoryItems('comedy', env, region, 8)
+                    ]);
+                    const seen = new Set();
+                    const mixed = [];
+                    const pools = [
+                        { list: trending, tag: 'Trending' },
+                        { list: music, tag: 'Music' },
+                        { list: podcast, tag: 'Podcast' },
+                        { list: comedy, tag: 'Comedy' }
+                    ];
+                    const maxLen = Math.max(...pools.map(p => p.list.length));
+                    for (let i = 0; i < maxLen; i++) {
+                        for (const p of pools) {
+                            const v = p.list[i];
+                            if (v && v.videoId && !seen.has(v.videoId)) {
+                                seen.add(v.videoId);
+                                mixed.push({ ...v, category: p.tag });
+                            }
+                        }
+                    }
+                    body = {
+                        category: 'home',
+                        region,
+                        updatedAt: new Date().toISOString(),
+                        trending: trending.slice(0, 12),
+                        items: mixed
+                    };
+                } else {
+                    const items = await fetchWorkerCategoryItems(category, env, region, 16);
+                    body = {
+                        category,
+                        region,
+                        updatedAt: new Date().toISOString(),
+                        items
+                    };
+                }
+
+                const response = new Response(JSON.stringify(body), {
+                    status: 200,
+                    headers: {
+                        ...CORS_HEADERS,
+                        'Cache-Control': 'public, max-age=3600'
+                    }
+                });
+                if (ctx && typeof ctx.waitUntil === 'function') {
+                    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+                }
+                return response;
+            }
+
+            return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending?region=IN', '/feed?category=home'] }), {
                 status: 200,
                 headers: CORS_HEADERS
             });

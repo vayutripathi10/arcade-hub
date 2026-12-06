@@ -45,6 +45,37 @@ function extractVideosFromHtml(html, limit = 15) {
 
 const TRENDING_TTL_MS = 60 * 60 * 1000; // 1 hour cache
 const trendingCache = new Map();
+const feedCache = new Map();
+
+const CATEGORY_QUERIES = {
+    trending: 'trending videos india music entertainment 2026',
+    music: 'latest bollywood punjabi hit songs 2026',
+    podcast: 'best hindi english podcasts interviews 2026',
+    comedy: 'stand up comedy india funny videos 2026',
+    live: 'lofi music live stream india news live',
+    subs: 'T-Series Sony Music India Tips Official latest songs 2026',
+    trailers: 'new bollywood hollywood movie trailers 2026'
+};
+
+async function fetchCategoryItems(category, region, limit = 14) {
+    const cacheKey = `${category}:${region}`;
+    const cached = feedCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts) < TRENDING_TTL_MS) {
+        return cached.items;
+    }
+    let items = null;
+    if (process.env.YT_API_KEY && (category === 'trending' || category === 'music')) {
+        items = await fetchTrendingFromYouTubeApi(process.env.YT_API_KEY, region);
+    }
+    if (!items || !items.length) {
+        const q = CATEGORY_QUERIES[category] || CATEGORY_QUERIES.trending;
+        const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, { headers: HEADERS });
+        const html = await ytRes.text();
+        items = extractVideosFromHtml(html, limit);
+    }
+    feedCache.set(cacheKey, { ts: Date.now(), items });
+    return items;
+}
 
 function formatIsoDuration(iso) {
     if (!iso || typeof iso !== 'string') return '';
@@ -135,6 +166,76 @@ const server = http.createServer(async (req, res) => {
             trendingCache.set(region, { ts: Date.now(), payload });
             res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
             res.end(JSON.stringify({ ...payload, cached: false }));
+            return;
+        }
+
+        if (reqUrl.pathname === '/feed') {
+            const category = (reqUrl.searchParams.get('category') || 'home').toLowerCase();
+            const rawRegion = (reqUrl.searchParams.get('region') || 'IN').toUpperCase();
+            const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
+            const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
+
+            if (forceRefresh) {
+                feedCache.delete(`${category}:${region}`);
+            }
+
+            if (category === 'home') {
+                const homeKey = `home:${region}`;
+                const cachedHome = feedCache.get(homeKey);
+                if (!forceRefresh && cachedHome && (Date.now() - cachedHome.ts) < TRENDING_TTL_MS) {
+                    res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
+                    res.end(JSON.stringify({ ...cachedHome.payload, cached: true }));
+                    return;
+                }
+
+                const [trending, music, podcast, comedy] = await Promise.all([
+                    fetchCategoryItems('trending', region, 10),
+                    fetchCategoryItems('music', region, 10),
+                    fetchCategoryItems('podcast', region, 8),
+                    fetchCategoryItems('comedy', region, 8)
+                ]);
+
+                // Build a clean YouTube-style interleaved mix (deduplicated)
+                const seen = new Set();
+                const mixed = [];
+                const pools = [
+                    { list: trending, tag: 'Trending' },
+                    { list: music, tag: 'Music' },
+                    { list: podcast, tag: 'Podcast' },
+                    { list: comedy, tag: 'Comedy' }
+                ];
+                const maxLen = Math.max(...pools.map(p => p.list.length));
+                for (let i = 0; i < maxLen; i++) {
+                    for (const p of pools) {
+                        const v = p.list[i];
+                        if (v && v.videoId && !seen.has(v.videoId)) {
+                            seen.add(v.videoId);
+                            mixed.push({ ...v, category: p.tag });
+                        }
+                    }
+                }
+
+                const payload = {
+                    category: 'home',
+                    region,
+                    updatedAt: new Date().toISOString(),
+                    trending: trending.slice(0, 12),
+                    items: mixed
+                };
+                feedCache.set(homeKey, { ts: Date.now(), payload });
+                res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
+                res.end(JSON.stringify({ ...payload, cached: false }));
+                return;
+            }
+
+            const items = await fetchCategoryItems(category, region, 16);
+            res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
+            res.end(JSON.stringify({
+                category,
+                region,
+                updatedAt: new Date().toISOString(),
+                items
+            }));
             return;
         }
 
