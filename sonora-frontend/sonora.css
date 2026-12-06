@@ -3358,15 +3358,19 @@ body.eco-mode .player-pane {
             "side player main";
     }
 
-    .ytm-header {
+    .ytm-header,
+    .ytm-unified-header {
         grid-area: hdr;
-        display: flex;
+        display: flex !important;
         align-items: center;
         justify-content: space-between;
+        height: 56px !important;
         padding: 0 20px;
         background: #0f0f0f;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         gap: 20px;
+        position: relative;
+        z-index: 70;
     }
 
     .ytm-brand-btn {
@@ -5044,13 +5048,14 @@ body.eco-mode .player-pane {
 
 @media (min-width: 901px) {
     .ytm-search-suggest {
-        top: 60px;
+        top: 56px;
         left: 50%;
         right: auto;
         transform: translateX(-50%);
         width: min(520px, 92vw);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 12px;
+        z-index: 120;
     }
 }
 

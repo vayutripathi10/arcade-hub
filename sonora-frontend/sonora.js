@@ -2112,19 +2112,78 @@
         return grid;
     }
 
+    const CLIENT_CATEGORY_QUERIES = {
+        trending: 'trending videos india music entertainment 2026',
+        music: 'latest bollywood punjabi hit songs 2026',
+        podcast: 'best hindi english podcasts interviews 2026',
+        comedy: 'stand up comedy india funny videos 2026',
+        live: 'lofi music live stream india news live',
+        subs: 'T-Series Sony Music India Tips Official latest songs 2026'
+    };
+
     async function fetchLiveYouTubeFeed(category = 'home', forceRefresh = false) {
         if (!SONORA_YT_API_BASE) return { items: [], trending: [], region: '', category };
         try {
             const qs = `?category=${encodeURIComponent(category)}${forceRefresh ? '&refresh=1' : ''}`;
             const res = await fetch(`${SONORA_YT_API_BASE}/feed${qs}`);
-            if (!res.ok) return { items: [], trending: [], region: '', category };
-            const data = await res.json();
+            if (res.ok) {
+                const data = await res.json();
+                if (data && Array.isArray(data.items) && data.items.length) {
+                    return {
+                        category: data.category || category,
+                        region: data.region || '',
+                        updatedAt: data.updatedAt || '',
+                        trending: Array.isArray(data.trending) ? data.trending : [],
+                        items: data.items
+                    };
+                }
+            }
+        } catch {}
+
+        // Automatic fallback if the deployed Cloudflare Worker only has /search & /trending
+        try {
+            if (category === 'home') {
+                const [trRes, music, podcast, comedy] = await Promise.all([
+                    fetchLiveYouTubeTrending(forceRefresh),
+                    fetchLiveYouTubeSearch(CLIENT_CATEGORY_QUERIES.music),
+                    fetchLiveYouTubeSearch(CLIENT_CATEGORY_QUERIES.podcast),
+                    fetchLiveYouTubeSearch(CLIENT_CATEGORY_QUERIES.comedy)
+                ]);
+                const trending = (trRes && Array.isArray(trRes.items)) ? trRes.items : [];
+                const seen = new Set();
+                const mixed = [];
+                const pools = [
+                    { list: trending, tag: 'Trending' },
+                    { list: music || [], tag: 'Music' },
+                    { list: podcast || [], tag: 'Podcast' },
+                    { list: comedy || [], tag: 'Comedy' }
+                ];
+                const maxLen = Math.max(...pools.map(p => p.list.length));
+                for (let i = 0; i < maxLen; i++) {
+                    for (const p of pools) {
+                        const v = p.list[i];
+                        if (v && v.videoId && !seen.has(v.videoId)) {
+                            seen.add(v.videoId);
+                            mixed.push({ ...v, category: p.tag });
+                        }
+                    }
+                }
+                return {
+                    category: 'home',
+                    region: (trRes && trRes.region) || '',
+                    updatedAt: new Date().toISOString(),
+                    trending: trending.slice(0, 12),
+                    items: mixed
+                };
+            }
+            const q = CLIENT_CATEGORY_QUERIES[category] || CLIENT_CATEGORY_QUERIES.trending;
+            const items = await fetchLiveYouTubeSearch(q);
             return {
-                category: data.category || category,
-                region: data.region || '',
-                updatedAt: data.updatedAt || '',
-                trending: Array.isArray(data.trending) ? data.trending : [],
-                items: Array.isArray(data.items) ? data.items : []
+                category,
+                region: '',
+                updatedAt: new Date().toISOString(),
+                trending: [],
+                items: Array.isArray(items) ? items : []
             };
         } catch {
             return { items: [], trending: [], region: '', category };
