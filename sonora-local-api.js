@@ -43,6 +43,38 @@ function extractVideosFromHtml(html, limit = 15) {
     return results;
 }
 
+const TRENDING_TTL_MS = 60 * 60 * 1000; // 1 hour cache
+const trendingCache = new Map();
+
+function formatIsoDuration(iso) {
+    if (!iso || typeof iso !== 'string') return '';
+    const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+    if (!m) return '';
+    const h = parseInt(m[1] || '0', 10);
+    const min = parseInt(m[2] || '0', 10);
+    const sec = parseInt(m[3] || '0', 10);
+    const ss = String(sec).padStart(2, '0');
+    if (h > 0) return `${h}:${String(min).padStart(2, '0')}:${ss}`;
+    return `${min}:${ss}`;
+}
+
+async function fetchTrendingFromYouTubeApi(apiKey, region) {
+    const apiUrl = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&chart=mostPopular&videoCategoryId=10&regionCode=${encodeURIComponent(region)}&maxResults=20&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.items)) return null;
+    return data.items
+        .filter(v => v && v.id && (!v.status || v.status.embeddable !== false))
+        .map(v => ({
+            videoId: v.id,
+            title: (v.snippet && v.snippet.title) || `YouTube Video (${v.id})`,
+            channel: (v.snippet && v.snippet.channelTitle) || 'YouTube',
+            duration: formatIsoDuration(v.contentDetails && v.contentDetails.duration),
+            thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`
+        }));
+}
+
 const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -72,11 +104,37 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (reqUrl.pathname === '/trending') {
-            const ytRes = await fetch('https://www.youtube.com/results?search_query=trending+music+videos+2026', { headers: HEADERS });
-            const html = await ytRes.text();
-            const items = extractVideosFromHtml(html, 16);
-            res.writeHead(200);
-            res.end(JSON.stringify({ items }));
+            const rawRegion = (reqUrl.searchParams.get('region') || 'IN').toUpperCase();
+            const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
+            const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
+            const cached = trendingCache.get(region);
+            if (!forceRefresh && cached && (Date.now() - cached.ts) < TRENDING_TTL_MS) {
+                res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
+                res.end(JSON.stringify({ ...cached.payload, cached: true }));
+                return;
+            }
+
+            let items = null;
+            let source = 'fallback';
+            if (process.env.YT_API_KEY) {
+                items = await fetchTrendingFromYouTubeApi(process.env.YT_API_KEY, region);
+                if (items && items.length) source = 'youtube-api';
+            }
+            if (!items || !items.length) {
+                const ytRes = await fetch('https://www.youtube.com/results?search_query=trending+music+videos+2026', { headers: HEADERS });
+                const html = await ytRes.text();
+                items = extractVideosFromHtml(html, 16);
+            }
+
+            const payload = {
+                region,
+                source,
+                updatedAt: new Date().toISOString(),
+                items
+            };
+            trendingCache.set(region, { ts: Date.now(), payload });
+            res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
+            res.end(JSON.stringify({ ...payload, cached: false }));
             return;
         }
 

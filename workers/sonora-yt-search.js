@@ -48,8 +48,37 @@ function extractVideosFromHtml(html, limit = 18) {
     return results;
 }
 
+function formatIsoDuration(iso) {
+    if (!iso || typeof iso !== 'string') return '';
+    const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+    if (!m) return '';
+    const h = parseInt(m[1] || '0', 10);
+    const min = parseInt(m[2] || '0', 10);
+    const sec = parseInt(m[3] || '0', 10);
+    const ss = String(sec).padStart(2, '0');
+    if (h > 0) return `${h}:${String(min).padStart(2, '0')}:${ss}`;
+    return `${min}:${ss}`;
+}
+
+async function fetchTrendingFromYouTubeApi(apiKey, region) {
+    const apiUrl = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&chart=mostPopular&videoCategoryId=10&regionCode=${encodeURIComponent(region)}&maxResults=20&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.items)) return null;
+    return data.items
+        .filter(v => v && v.id && (!v.status || v.status.embeddable !== false))
+        .map(v => ({
+            videoId: v.id,
+            title: (v.snippet && v.snippet.title) || `YouTube Video (${v.id})`,
+            channel: (v.snippet && v.snippet.channelTitle) || 'YouTube',
+            duration: formatIsoDuration(v.contentDetails && v.contentDetails.duration),
+            thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`
+        }));
+}
+
 export default {
-    async fetch(request) {
+    async fetch(request, env, ctx) {
         if (request.method === 'OPTIONS') {
             return new Response(null, { status: 204, headers: CORS_HEADERS });
         }
@@ -82,22 +111,48 @@ export default {
             }
 
             if (url.pathname === '/trending') {
-                const ytRes = await fetch('https://www.youtube.com/results?search_query=trending+music+videos+2026', {
-                    headers: YT_HEADERS
-                });
-                const html = await ytRes.text();
-                const items = extractVideosFromHtml(html, 18);
+                const rawRegion = (url.searchParams.get('region') || (request.cf && request.cf.country) || 'IN').toUpperCase();
+                const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
+                const cache = caches.default;
+                const cacheKey = new Request(`https://sonora-trending.internal/trending?region=${region}`, { method: 'GET' });
+                const cached = await cache.match(cacheKey);
+                if (cached) {
+                    return cached;
+                }
 
-                return new Response(JSON.stringify({ items }), {
+                let items = null;
+                let source = 'fallback';
+                if (env && env.YT_API_KEY) {
+                    items = await fetchTrendingFromYouTubeApi(env.YT_API_KEY, region);
+                    if (items && items.length) source = 'youtube-api';
+                }
+                if (!items || !items.length) {
+                    const ytRes = await fetch('https://www.youtube.com/results?search_query=trending+music+videos+2026', {
+                        headers: YT_HEADERS
+                    });
+                    const html = await ytRes.text();
+                    items = extractVideosFromHtml(html, 18);
+                }
+
+                const response = new Response(JSON.stringify({
+                    region,
+                    source,
+                    updatedAt: new Date().toISOString(),
+                    items
+                }), {
                     status: 200,
                     headers: {
                         ...CORS_HEADERS,
-                        'Cache-Control': 'public, max-age=1800'
+                        'Cache-Control': 'public, max-age=3600'
                     }
                 });
+                if (ctx && typeof ctx.waitUntil === 'function') {
+                    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+                }
+                return response;
             }
 
-            return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending'] }), {
+            return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending?region=IN'] }), {
                 status: 200,
                 headers: CORS_HEADERS
             });
