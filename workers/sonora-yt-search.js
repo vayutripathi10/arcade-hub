@@ -112,6 +112,7 @@ export default {
 
             if (url.pathname === '/search') {
                 const q = (url.searchParams.get('q') || '').trim();
+                const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
                 if (!q) {
                     return new Response(JSON.stringify({ error: 'Missing query parameter q' }), {
                         status: 400,
@@ -119,13 +120,33 @@ export default {
                     });
                 }
 
-                const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, {
-                    headers: YT_HEADERS
-                });
-                const html = await ytRes.text();
-                const items = extractVideosFromHtml(html, 18);
+                const queries = page === 1
+                    ? [
+                        `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+                        `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`
+                    ]
+                    : [
+                        `https://www.youtube.com/results?search_query=${encodeURIComponent(q + (page === 2 ? ' official' : ' latest'))}&sp=EgIQAQ%253D%253D`,
+                        `https://www.youtube.com/results?search_query=${encodeURIComponent(q + (page === 2 ? ' full' : ' hits'))}`
+                    ];
+                const htmlList = await Promise.all(
+                    queries.map(u => fetch(u, { headers: YT_HEADERS }).then(r => r.text()).catch(() => ''))
+                );
+                const seen = new Set();
+                const items = [];
+                for (const html of htmlList) {
+                    if (!html) continue;
+                    for (const v of extractVideosFromHtml(html, 30)) {
+                        if (v && v.videoId && !seen.has(v.videoId)) {
+                            seen.add(v.videoId);
+                            items.push(v);
+                            if (items.length >= 40) break;
+                        }
+                    }
+                    if (items.length >= 40) break;
+                }
 
-                return new Response(JSON.stringify({ query: q, items }), {
+                return new Response(JSON.stringify({ query: q, page, items }), {
                     status: 200,
                     headers: {
                         ...CORS_HEADERS,

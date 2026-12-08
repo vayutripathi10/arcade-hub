@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-cache-v400';
+const CACHE_NAME = 'arcade-hub-cache-v401';
 const CORE_ASSETS = [
     'about.html',
     'achievements.html',
@@ -461,11 +461,32 @@ self.addEventListener('fetch', (e) => {
         return;
     }
 
-    // Cache-First or Stale-While-Revalidate for images, audio, video, fonts, and stylesheets
+    // Network-First for stylesheets and scripts so users always see the latest UI on first visit (offline fallback to cache)
+    const isCodeAsset =
+        e.request.destination === 'style' ||
+        e.request.destination === 'script';
+
+    if (isCodeAsset) {
+        e.respondWith(
+            fetch(e.request).then((networkResponse) => {
+                if (networkResponse && networkResponse.status === 200) {
+                    const responseToCache = networkResponse.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(e.request, responseToCache));
+                }
+                sendQueuedAnalytics().catch(() => {});
+                return networkResponse;
+            }).catch(() => {
+                return matchCache(e.request).then((cachedResponse) => {
+                    return cachedResponse || new Response('Offline resource not found', { status: 404, statusText: 'Offline' });
+                });
+            })
+        );
+        return;
+    }
+
+    // Stale-While-Revalidate for images, audio, video, and fonts
     const isStaticAsset = 
         e.request.destination === 'image' ||
-        e.request.destination === 'style' ||
-        e.request.destination === 'script' ||
         e.request.destination === 'font' ||
         e.request.destination === 'video' ||
         e.request.destination === 'audio';
