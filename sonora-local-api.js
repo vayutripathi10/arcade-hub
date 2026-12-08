@@ -121,16 +121,39 @@ const server = http.createServer(async (req, res) => {
         const reqUrl = new URL(req.url, `http://localhost:${PORT}`);
         if (reqUrl.pathname === '/search') {
             const q = (reqUrl.searchParams.get('q') || '').trim();
+            const page = Math.max(1, parseInt(reqUrl.searchParams.get('page') || '1', 10) || 1);
             if (!q) {
                 res.writeHead(400);
                 res.end(JSON.stringify({ error: 'Missing query parameter q' }));
                 return;
             }
-            const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, { headers: HEADERS });
-            const html = await ytRes.text();
-            const items = extractVideosFromHtml(html, 16);
+            const queries = page === 1
+                ? [
+                    `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+                    `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`
+                ]
+                : [
+                    `https://www.youtube.com/results?search_query=${encodeURIComponent(q + (page === 2 ? ' official' : ' latest'))}&sp=EgIQAQ%253D%253D`,
+                    `https://www.youtube.com/results?search_query=${encodeURIComponent(q + (page === 2 ? ' full' : ' hits'))}`
+                ];
+            const htmlList = await Promise.all(
+                queries.map(u => fetch(u, { headers: HEADERS }).then(r => r.text()).catch(() => ''))
+            );
+            const seen = new Set();
+            const items = [];
+            for (const html of htmlList) {
+                if (!html) continue;
+                for (const v of extractVideosFromHtml(html, 30)) {
+                    if (v && v.videoId && !seen.has(v.videoId)) {
+                        seen.add(v.videoId);
+                        items.push(v);
+                        if (items.length >= 40) break;
+                    }
+                }
+                if (items.length >= 40) break;
+            }
             res.writeHead(200);
-            res.end(JSON.stringify({ query: q, items }));
+            res.end(JSON.stringify({ query: q, page, items }));
             return;
         }
 

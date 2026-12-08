@@ -1216,6 +1216,10 @@
 
         STATE.activeVideoId = track.videoId;
         STATE.activeTrack = track;
+        // Remove track from queue once it has been played
+        if (Array.isArray(STATE.queue) && STATE.queue.some(q => q && q.videoId === track.videoId)) {
+            STATE.queue = STATE.queue.filter(q => q && q.videoId !== track.videoId);
+        }
         if (DOM.playerPane) {
             DOM.playerPane.classList.remove('is-idle', 'is-video-minimized');
         }
@@ -2014,17 +2018,28 @@
 
     const liveSearchCache = new Map();
 
-    async function fetchLiveYouTubeSearch(query) {
+    async function fetchLiveYouTubeSearch(query, page = 1) {
         if (!SONORA_YT_API_BASE || !query) return [];
-        const cacheKey = query.toLowerCase();
+        const p = Math.max(1, Number(page) || 1);
+        const cacheKey = `${query.toLowerCase()}::p${p}`;
         if (liveSearchCache.has(cacheKey)) {
             return liveSearchCache.get(cacheKey);
         }
         try {
-            const res = await fetch(`${SONORA_YT_API_BASE}/search?q=${encodeURIComponent(query)}`);
+            const pageQs = p > 1 ? `&page=${p}` : '';
+            const res = await fetch(`${SONORA_YT_API_BASE}/search?q=${encodeURIComponent(query)}${pageQs}`);
             if (!res.ok) return [];
             const data = await res.json();
-            const items = Array.isArray(data.items) ? data.items : [];
+            let items = Array.isArray(data.items) ? data.items : [];
+            // If older worker ignored page > 1 and returned identical items, fetch complementary variation
+            if (p > 1 && !data.page) {
+                const suffix = p === 2 ? ' official' : (p === 3 ? ' latest' : ' hits');
+                const altRes = await fetch(`${SONORA_YT_API_BASE}/search?q=${encodeURIComponent(query + suffix)}`);
+                if (altRes.ok) {
+                    const altData = await altRes.json();
+                    if (altData && Array.isArray(altData.items)) items = altData.items;
+                }
+            }
             if (items.length) liveSearchCache.set(cacheKey, items);
             return items;
         } catch {
@@ -3929,7 +3944,9 @@
                         <div class="ytm-card-actions">
                             <button type="button" class="ytm-card-act-btn ytm-act-like" title="Like">${isFav ? '❤️' : '🤍'}</button>
                             <button type="button" class="ytm-card-act-btn ytm-act-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
-                            <button type="button" class="ytm-card-act-btn ytm-act-queue" title="Add to Queue">➕</button>
+                            ${currentSection === 'queue'
+                                ? '<button type="button" class="ytm-card-act-btn ytm-act-remove-queue" title="Remove from Queue" aria-label="Remove from Queue">✕</button>'
+                                : '<button type="button" class="ytm-card-act-btn ytm-act-queue" title="Add to Queue">➕</button>'}
                             <button type="button" class="ytm-card-act-btn ytm-act-share" title="Copy Link">🔗</button>
                         </div>
                     </div>
@@ -3960,10 +3977,24 @@
                     toggleSaveTrack(track);
                 });
 
-                card.querySelector('.ytm-act-queue').addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    addToQueue(track);
-                });
+                const qBtn = card.querySelector('.ytm-act-queue');
+                if (qBtn) {
+                    qBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        addToQueue(track);
+                    });
+                }
+
+                const rmQBtn = card.querySelector('.ytm-act-remove-queue');
+                if (rmQBtn) {
+                    rmQBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        STATE.queue = (STATE.queue || []).filter(q => q && q.videoId !== track.videoId);
+                        saveState();
+                        renderAll();
+                        showToast('Removed from queue');
+                    });
+                }
 
                 card.querySelector('.ytm-act-share').addEventListener('click', async (e) => {
                     e.stopPropagation();
@@ -4053,6 +4084,35 @@
                             updateNowPlayingBar();
                             shell.classList.add('has-active-player');
                         }));
+                        const curPage = liveState.page || 1;
+                        if (curPage < 4) {
+                            const moreWrap = document.createElement('div');
+                            moreWrap.className = 'ytm-load-more-wrap';
+                            const moreBtn = document.createElement('button');
+                            moreBtn.type = 'button';
+                            moreBtn.className = 'ytm-load-more-btn';
+                            moreBtn.id = 'ytm-load-more-btn';
+                            moreBtn.textContent = liveState.loadingMore ? 'Loading more videos…' : 'Load More Results';
+                            moreBtn.disabled = Boolean(liveState.loadingMore);
+                            moreBtn.addEventListener('click', async () => {
+                                if (STATE.liveSearchResults.loadingMore) return;
+                                const nextPage = (STATE.liveSearchResults.page || 1) + 1;
+                                STATE.liveSearchResults.loadingMore = true;
+                                renderYtmView();
+                                const moreItems = await fetchLiveYouTubeSearch(ytmSearchQuery, nextPage);
+                                const existingIds = new Set((STATE.liveSearchResults.items || []).map(x => x && x.videoId));
+                                const uniqueNew = (moreItems || []).filter(x => x && x.videoId && !existingIds.has(x.videoId));
+                                STATE.liveSearchResults.items = [...(STATE.liveSearchResults.items || []), ...uniqueNew];
+                                STATE.liveSearchResults.page = nextPage;
+                                STATE.liveSearchResults.loadingMore = false;
+                                if (!uniqueNew.length) {
+                                    showToast('No additional unique results found');
+                                }
+                                renderYtmView();
+                            });
+                            moreWrap.appendChild(moreBtn);
+                            feedEl.appendChild(moreWrap);
+                        }
                     } else {
                         const empty = document.createElement('div');
                         empty.className = 'ytm-empty-state';
