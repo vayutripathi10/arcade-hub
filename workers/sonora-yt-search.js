@@ -78,14 +78,41 @@ async function fetchTrendingFromYouTubeApi(apiKey, region) {
 }
 
 const WORKER_CATEGORY_QUERIES = {
-    trending: 'trending videos india music entertainment 2026',
+    trending: 'trending videos india 2026',
     music: 'latest bollywood punjabi hit songs 2026',
+    movies: 'new bollywood hollywood movie trailers scenes 2026',
+    sports: 'cricket highlights ipl sports trending 2026',
+    news: 'india breaking news today live updates',
+    ai: 'artificial intelligence ai tools tech review 2026',
+    education: 'science coding knowledge explainer education videos',
+    world_news: 'international world news geopolitics today',
+    stock_market: 'indian stock market nifty sensex investing analysis',
+    business: 'business startup case study entrepreneurship finance',
+    fitness: 'home gym workout fitness transformation tips',
+    health: 'health nutrition doctor wellness tips india',
+    yoga: 'morning yoga pranayama guided meditation',
+    ayurveda: 'ayurveda natural health remedies wellness tips',
     podcast: 'best hindi english podcasts interviews 2026',
     comedy: 'stand up comedy india funny videos 2026',
     live: 'lofi music live stream india news live',
-    subs: 'T-Series Sony Music India Tips Official latest songs 2026',
-    trailers: 'new bollywood hollywood movie trailers 2026'
+    subs: 'T-Series Sony Music India Tips Official latest songs 2026'
 };
+
+const WORKER_HOME_TOPICS = [
+    { key: 'music', tag: 'Music' },
+    { key: 'movies', tag: 'Movies' },
+    { key: 'sports', tag: 'Sports' },
+    { key: 'news', tag: 'News' },
+    { key: 'ai', tag: 'AI & Tech' },
+    { key: 'education', tag: 'Education' },
+    { key: 'world_news', tag: 'World News' },
+    { key: 'stock_market', tag: 'Stock Market' },
+    { key: 'business', tag: 'Business' },
+    { key: 'fitness', tag: 'Fitness' },
+    { key: 'health', tag: 'Health' },
+    { key: 'yoga', tag: 'Yoga' },
+    { key: 'ayurveda', tag: 'Ayurveda' }
+];
 
 async function fetchWorkerCategoryItems(category, env, region, limit = 14) {
     let items = null;
@@ -199,45 +226,64 @@ export default {
 
             if (url.pathname === '/feed') {
                 const category = (url.searchParams.get('category') || 'home').toLowerCase();
+                const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
                 const rawRegion = (url.searchParams.get('region') || (request.cf && request.cf.country) || 'IN').toUpperCase();
                 const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
                 const cache = caches.default;
-                const cacheKey = new Request(`https://sonora-feed.internal/feed?category=${category}&region=${region}`, { method: 'GET' });
+                const cacheKey = new Request(`https://sonora-feed.internal/feed?category=${category}&region=${region}&page=${page}`, { method: 'GET' });
                 const cached = await cache.match(cacheKey);
                 if (cached) return cached;
 
                 let body;
                 if (category === 'home') {
-                    const [trending, music, podcast, comedy] = await Promise.all([
-                        fetchWorkerCategoryItems('trending', env, region, 10),
-                        fetchWorkerCategoryItems('music', env, region, 10),
-                        fetchWorkerCategoryItems('podcast', env, region, 8),
-                        fetchWorkerCategoryItems('comedy', env, region, 8)
-                    ]);
-                    const seen = new Set();
-                    const mixed = [];
-                    const pools = [
-                        { list: trending, tag: 'Trending' },
-                        { list: music, tag: 'Music' },
-                        { list: podcast, tag: 'Podcast' },
-                        { list: comedy, tag: 'Comedy' }
-                    ];
-                    const maxLen = Math.max(...pools.map(p => p.list.length));
-                    for (let i = 0; i < maxLen; i++) {
-                        for (const p of pools) {
-                            const v = p.list[i];
-                            if (v && v.videoId && !seen.has(v.videoId)) {
-                                seen.add(v.videoId);
-                                mixed.push({ ...v, category: p.tag });
+                    const pageSize = 40;
+                    const poolKey = new Request(`https://sonora-feed.internal/home_pool?region=${region}`, { method: 'GET' });
+                    let poolData = null;
+                    const cachedPoolRes = await cache.match(poolKey);
+                    if (cachedPoolRes) {
+                        poolData = await cachedPoolRes.json();
+                    }
+                    if (!poolData) {
+                        const [trending, ...topicLists] = await Promise.all([
+                            fetchWorkerCategoryItems('trending', env, region, 12),
+                            ...WORKER_HOME_TOPICS.map(t => fetchWorkerCategoryItems(t.key, env, region, 12))
+                        ]);
+                        const seen = new Set();
+                        const allMixed = [];
+                        const maxLen = Math.max(0, ...topicLists.map(l => (l || []).length));
+                        for (let i = 0; i < maxLen; i++) {
+                            for (let tIdx = 0; tIdx < WORKER_HOME_TOPICS.length; tIdx++) {
+                                const v = topicLists[tIdx] && topicLists[tIdx][i];
+                                if (v && v.videoId && !seen.has(v.videoId)) {
+                                    seen.add(v.videoId);
+                                    allMixed.push({ ...v, category: WORKER_HOME_TOPICS[tIdx].tag });
+                                }
                             }
                         }
+                        poolData = {
+                            updatedAt: new Date().toISOString(),
+                            trending: (trending || []).slice(0, 12),
+                            allItems: allMixed
+                        };
+                        if (ctx && typeof ctx.waitUntil === 'function') {
+                            ctx.waitUntil(cache.put(poolKey, new Response(JSON.stringify(poolData), {
+                                status: 200,
+                                headers: { ...CORS_HEADERS, 'Cache-Control': 'public, max-age=3600' }
+                            })));
+                        }
                     }
+                    const start = (page - 1) * pageSize;
+                    const slice = (poolData.allItems || []).slice(start, start + pageSize);
+                    const hasMore = (start + pageSize) < (poolData.allItems || []).length;
                     body = {
                         category: 'home',
                         region,
-                        updatedAt: new Date().toISOString(),
-                        trending: trending.slice(0, 12),
-                        items: mixed
+                        page,
+                        total: (poolData.allItems || []).length,
+                        hasMore,
+                        updatedAt: poolData.updatedAt,
+                        trending: page === 1 ? (poolData.trending || []) : [],
+                        items: slice
                     };
                 } else {
                     const items = await fetchWorkerCategoryItems(category, env, region, 16);

@@ -48,14 +48,42 @@ const trendingCache = new Map();
 const feedCache = new Map();
 
 const CATEGORY_QUERIES = {
-    trending: 'trending videos india music entertainment 2026',
+    trending: 'trending videos india 2026',
     music: 'latest bollywood punjabi hit songs 2026',
+    movies: 'new bollywood hollywood movie trailers scenes 2026',
+    sports: 'cricket highlights ipl sports trending 2026',
+    news: 'india breaking news today live updates',
+    ai: 'artificial intelligence ai tools tech review 2026',
+    education: 'science coding knowledge explainer education videos',
+    world_news: 'international world news geopolitics today',
+    stock_market: 'indian stock market nifty sensex investing analysis',
+    business: 'business startup case study entrepreneurship finance',
+    fitness: 'home gym workout fitness transformation tips',
+    health: 'health nutrition doctor wellness tips india',
+    yoga: 'morning yoga pranayama guided meditation',
+    ayurveda: 'ayurveda natural health remedies wellness tips',
     podcast: 'best hindi english podcasts interviews 2026',
     comedy: 'stand up comedy india funny videos 2026',
     live: 'lofi music live stream india news live',
-    subs: 'T-Series Sony Music India Tips Official latest songs 2026',
-    trailers: 'new bollywood hollywood movie trailers 2026'
+    subs: 'T-Series Sony Music India Tips Official latest songs 2026'
 };
+
+// Ordered by YouTube global & India search/view popularity
+const HOME_MIX_TOPICS = [
+    { key: 'music', tag: 'Music' },
+    { key: 'movies', tag: 'Movies' },
+    { key: 'sports', tag: 'Sports' },
+    { key: 'news', tag: 'News' },
+    { key: 'ai', tag: 'AI & Tech' },
+    { key: 'education', tag: 'Education' },
+    { key: 'world_news', tag: 'World News' },
+    { key: 'stock_market', tag: 'Stock Market' },
+    { key: 'business', tag: 'Business' },
+    { key: 'fitness', tag: 'Fitness' },
+    { key: 'health', tag: 'Health' },
+    { key: 'yoga', tag: 'Yoga' },
+    { key: 'ayurveda', tag: 'Ayurveda' }
+];
 
 async function fetchCategoryItems(category, region, limit = 14) {
     const cacheKey = `${category}:${region}`;
@@ -203,51 +231,52 @@ const server = http.createServer(async (req, res) => {
             }
 
             if (category === 'home') {
-                const homeKey = `home:${region}`;
-                const cachedHome = feedCache.get(homeKey);
-                if (!forceRefresh && cachedHome && (Date.now() - cachedHome.ts) < TRENDING_TTL_MS) {
-                    res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
-                    res.end(JSON.stringify({ ...cachedHome.payload, cached: true }));
-                    return;
-                }
+                const page = Math.max(1, parseInt(reqUrl.searchParams.get('page') || '1', 10) || 1);
+                const pageSize = 40;
+                const homeKey = `home_pool:${region}`;
+                let cachedPool = feedCache.get(homeKey);
+                if (forceRefresh || !cachedPool || (Date.now() - cachedPool.ts) >= TRENDING_TTL_MS) {
+                    const [trending, ...topicLists] = await Promise.all([
+                        fetchCategoryItems('trending', region, 12),
+                        ...HOME_MIX_TOPICS.map(t => fetchCategoryItems(t.key, region, 12))
+                    ]);
 
-                const [trending, music, podcast, comedy] = await Promise.all([
-                    fetchCategoryItems('trending', region, 10),
-                    fetchCategoryItems('music', region, 10),
-                    fetchCategoryItems('podcast', region, 8),
-                    fetchCategoryItems('comedy', region, 8)
-                ]);
-
-                // Build a clean YouTube-style interleaved mix (deduplicated)
-                const seen = new Set();
-                const mixed = [];
-                const pools = [
-                    { list: trending, tag: 'Trending' },
-                    { list: music, tag: 'Music' },
-                    { list: podcast, tag: 'Podcast' },
-                    { list: comedy, tag: 'Comedy' }
-                ];
-                const maxLen = Math.max(...pools.map(p => p.list.length));
-                for (let i = 0; i < maxLen; i++) {
-                    for (const p of pools) {
-                        const v = p.list[i];
-                        if (v && v.videoId && !seen.has(v.videoId)) {
-                            seen.add(v.videoId);
-                            mixed.push({ ...v, category: p.tag });
+                    const seen = new Set();
+                    const allMixed = [];
+                    const maxLen = Math.max(0, ...topicLists.map(l => (l || []).length));
+                    for (let i = 0; i < maxLen; i++) {
+                        for (let tIdx = 0; tIdx < HOME_MIX_TOPICS.length; tIdx++) {
+                            const v = topicLists[tIdx] && topicLists[tIdx][i];
+                            if (v && v.videoId && !seen.has(v.videoId)) {
+                                seen.add(v.videoId);
+                                allMixed.push({ ...v, category: HOME_MIX_TOPICS[tIdx].tag });
+                            }
                         }
                     }
+
+                    cachedPool = {
+                        ts: Date.now(),
+                        updatedAt: new Date().toISOString(),
+                        trending: (trending || []).slice(0, 12),
+                        allItems: allMixed
+                    };
+                    feedCache.set(homeKey, cachedPool);
                 }
 
-                const payload = {
+                const start = (page - 1) * pageSize;
+                const slice = cachedPool.allItems.slice(start, start + pageSize);
+                const hasMore = (start + pageSize) < cachedPool.allItems.length;
+                res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
+                res.end(JSON.stringify({
                     category: 'home',
                     region,
-                    updatedAt: new Date().toISOString(),
-                    trending: trending.slice(0, 12),
-                    items: mixed
-                };
-                feedCache.set(homeKey, { ts: Date.now(), payload });
-                res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
-                res.end(JSON.stringify({ ...payload, cached: false }));
+                    page,
+                    total: cachedPool.allItems.length,
+                    hasMore,
+                    updatedAt: cachedPool.updatedAt,
+                    trending: page === 1 ? cachedPool.trending : [],
+                    items: slice
+                }));
                 return;
             }
 
