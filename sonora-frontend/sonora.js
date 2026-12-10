@@ -2136,10 +2136,11 @@
         subs: 'T-Series Sony Music India Tips Official latest songs 2026'
     };
 
-    async function fetchLiveYouTubeFeed(category = 'home', forceRefresh = false) {
-        if (!SONORA_YT_API_BASE) return { items: [], trending: [], region: '', category };
+    async function fetchLiveYouTubeFeed(category = 'home', forceRefresh = false, page = 1) {
+        if (!SONORA_YT_API_BASE) return { items: [], trending: [], region: '', category, page: 1, hasMore: false };
+        const p = Math.max(1, Number(page) || 1);
         try {
-            const qs = `?category=${encodeURIComponent(category)}${forceRefresh ? '&refresh=1' : ''}`;
+            const qs = `?category=${encodeURIComponent(category)}&page=${p}${forceRefresh ? '&refresh=1' : ''}`;
             const res = await fetch(`${SONORA_YT_API_BASE}/feed${qs}`);
             if (res.ok) {
                 const data = await res.json();
@@ -2147,6 +2148,8 @@
                     return {
                         category: data.category || category,
                         region: data.region || '',
+                        page: data.page || p,
+                        hasMore: Boolean(data.hasMore),
                         updatedAt: data.updatedAt || '',
                         trending: Array.isArray(data.trending) ? data.trending : [],
                         items: data.items
@@ -3711,8 +3714,177 @@
             let ytmSearchQuery = '';
             let drawerMode = 'search'; // 'search' | 'add'
             const YTM_TRENDING_TTL_MS = 60 * 60 * 1000;
+            const YTM_RECENT_KEY = 'sonora_ytm_recent_searches';
+            const YTM_FORYOU_CACHE_KEY = 'sonora_ytm_foryou_cache';
             const ytmTrendingState = { items: [], loading: false, fetchedAt: 0, region: '' };
+            const ytmForYouState = { key: '', keywords: [], items: [], loading: false, fetchedAt: 0 };
             const ytmCategoryFeeds = {};
+
+            const getRecentSearches = () => {
+                try {
+                    const arr = JSON.parse(localStorage.getItem(YTM_RECENT_KEY) || '[]');
+                    return Array.isArray(arr) ? arr.filter(x => typeof x === 'string' && x.trim()) : [];
+                } catch {
+                    return [];
+                }
+            };
+
+            const loadYtmForYou = async (force = false) => {
+                if (!SONORA_YT_API_BASE || ytmForYouState.loading) return;
+                const keywords = getRecentSearches().slice(0, 3);
+                if (!keywords.length) {
+                    ytmForYouState.key = '';
+                    ytmForYouState.keywords = [];
+                    ytmForYouState.items = [];
+                    ytmForYouState.fetchedAt = 0;
+                    return;
+                }
+                const key = keywords.map(k => k.toLowerCase()).join('|');
+                if (!force && ytmForYouState.key === key && ytmForYouState.items.length && (Date.now() - ytmForYouState.fetchedAt) < YTM_TRENDING_TTL_MS) {
+                    return;
+                }
+                if (!force) {
+                    try {
+                        const saved = JSON.parse(localStorage.getItem(YTM_FORYOU_CACHE_KEY) || 'null');
+                        if (saved && saved.key === key && Array.isArray(saved.items) && saved.items.length && (Date.now() - (saved.ts || 0)) < YTM_TRENDING_TTL_MS) {
+                            ytmForYouState.key = key;
+                            ytmForYouState.keywords = keywords;
+                            ytmForYouState.items = saved.items;
+                            ytmForYouState.fetchedAt = saved.ts;
+                            if (isYtmActive && currentSection === 'home' && !ytmSearchQuery) renderYtmView();
+                            return;
+                        }
+                    } catch {}
+                }
+                ytmForYouState.loading = true;
+                ytmForYouState.key = key;
+                ytmForYouState.keywords = keywords;
+                if (isYtmActive && currentSection === 'home' && !ytmSearchQuery) renderYtmView();
+
+                const lists = await Promise.all(keywords.map(k => fetchLiveYouTubeSearch(k, 1)));
+                const seen = new Set();
+                const merged = [];
+                const maxLen = Math.max(0, ...lists.map(l => (l || []).length));
+                for (let i = 0; i < maxLen && merged.length < 15; i++) {
+                    for (let kIdx = 0; kIdx < lists.length && merged.length < 15; kIdx++) {
+                        const v = lists[kIdx] && lists[kIdx][i];
+                        if (v && v.videoId && !seen.has(v.videoId)) {
+                            seen.add(v.videoId);
+                            merged.push({ ...v, category: keywords[kIdx] });
+                        }
+                    }
+                }
+                ytmForYouState.loading = false;
+                ytmForYouState.fetchedAt = Date.now();
+                ytmForYouState.items = merged;
+                if (merged.length) {
+                    try {
+                        localStorage.setItem(YTM_FORYOU_CACHE_KEY, JSON.stringify({ key, ts: ytmForYouState.fetchedAt, items: merged }));
+                    } catch {}
+                }
+                if (isYtmActive && currentSection === 'home' && !ytmSearchQuery) renderYtmView();
+            };
+
+            const renderYtmForYouSection = () => {
+                if (!SONORA_YT_API_BASE) return;
+                const keywords = getRecentSearches().slice(0, 3);
+                if (!keywords.length) return;
+                const key = keywords.map(k => k.toLowerCase()).join('|');
+                const stale = ytmForYouState.key !== key || !ytmForYouState.fetchedAt || (Date.now() - ytmForYouState.fetchedAt) >= YTM_TRENDING_TTL_MS;
+                if (stale && !ytmForYouState.loading) {
+                    loadYtmForYou(false);
+                }
+                if (!ytmForYouState.loading && !ytmForYouState.items.length) return;
+
+                const section = document.createElement('section');
+                section.className = 'ytm-trending-section ytm-foryou-section';
+                section.id = 'ytm-foryou-section';
+
+                const header = document.createElement('div');
+                header.className = 'ytm-trending-header';
+                const kwLabel = keywords.join(' · ');
+                header.innerHTML = `
+                    <div class="ytm-trending-title-wrap">
+                        <span class="ytm-trending-title">🎯 For You</span>
+                        <span class="ytm-foryou-sub" title="${escapeHtml(kwLabel)}">${escapeHtml(kwLabel)}</span>
+                    </div>
+                    <button type="button" class="ytm-trending-refresh" title="Refresh For You" aria-label="Refresh For You">↻</button>
+                `;
+                header.querySelector('.ytm-trending-refresh').addEventListener('click', () => {
+                    loadYtmForYou(true);
+                    showToast('Refreshing recommendations…');
+                });
+                section.appendChild(header);
+
+                const strip = document.createElement('div');
+                strip.className = 'ytm-trending-strip';
+
+                if (ytmForYouState.loading && !ytmForYouState.items.length) {
+                    for (let i = 0; i < 4; i++) {
+                        const sk = document.createElement('div');
+                        sk.className = 'ytm-trending-card ytm-trending-skeleton';
+                        sk.innerHTML = `<div class="ytm-trending-thumb-wrap"></div><div class="ytm-trending-meta"><div class="ytm-sk-line"></div><div class="ytm-sk-line short"></div></div>`;
+                        strip.appendChild(sk);
+                    }
+                } else {
+                    ytmForYouState.items.forEach(yt => {
+                        const track = {
+                            id: `yt-${yt.videoId}`,
+                            videoId: yt.videoId,
+                            title: yt.title || `YouTube Video (${yt.videoId})`,
+                            category: yt.category || yt.channel || 'For You',
+                            channel: yt.channel || 'YouTube',
+                            duration: yt.duration || '',
+                            thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
+                        };
+                        const isFav = STATE.favorites.includes(track.videoId);
+                        const isSaved = STATE.items.some(i => i.videoId === track.videoId);
+                        const isPlaying = STATE.activeVideoId === track.videoId;
+                        const card = document.createElement('article');
+                        card.className = `ytm-trending-card${isPlaying ? ' playing' : ''}`;
+                        card.innerHTML = `
+                            <div class="ytm-trending-thumb-wrap">
+                                <img src="${escapeHtml(track.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                                ${track.duration ? `<span class="ytm-trending-dur">${escapeHtml(track.duration)}</span>` : ''}
+                            </div>
+                            <div class="ytm-trending-meta">
+                                <div class="ytm-trending-name">${escapeHtml(track.title)}</div>
+                                <div class="ytm-trending-sub">${escapeHtml(track.channel)}</div>
+                            </div>
+                            <div class="ytm-trending-actions">
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-like" title="Like / Favorite">${isFav ? '❤️' : '🤍'}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-queue" title="Add to Queue">➕</button>
+                            </div>
+                        `;
+                        attachThumbnailFallback(card.querySelector('img'), track.videoId);
+                        card.addEventListener('click', (e) => {
+                            if (e.target.closest('.ytm-trending-actions')) return;
+                            if (STATE.experienceMode === 'audio') STATE.experienceMode = 'video';
+                            playTrack(track);
+                            mountPlayerToYtm();
+                            updateNowPlayingBar();
+                            shell.classList.add('has-active-player');
+                        });
+                        card.querySelector('.ytm-tr-like').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            toggleFavorite(track);
+                        });
+                        card.querySelector('.ytm-tr-save').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            toggleSaveTrack(track);
+                        });
+                        card.querySelector('.ytm-tr-queue').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            addToQueue(track);
+                        });
+                        strip.appendChild(card);
+                    });
+                }
+
+                section.appendChild(strip);
+                feedEl.appendChild(section);
+            };
             const YTM_FEED_TABS = new Set(['home', 'subs', 'music', 'live', 'podcast']);
             const YTM_TAB_META = {
                 home: { title: '✨ Recommended Mix', empty: 'Loading YouTube home mix…' },
@@ -3722,26 +3894,39 @@
                 podcast: { title: '🎙️ Podcasts & Talks', empty: 'No podcasts available right now.' }
             };
 
-            const loadYtmCategoryFeed = async (cat, force = false) => {
+            const loadYtmCategoryFeed = async (cat, force = false, page = 1) => {
                 if (!SONORA_YT_API_BASE) return;
                 if (!ytmCategoryFeeds[cat]) {
-                    ytmCategoryFeeds[cat] = { items: [], trending: [], loading: false, fetchedAt: 0, region: '' };
+                    ytmCategoryFeeds[cat] = { items: [], trending: [], loading: false, loadingMore: false, fetchedAt: 0, region: '', page: 1, hasMore: false };
                 }
                 const slot = ytmCategoryFeeds[cat];
-                if (slot.loading) return;
-                if (!force && slot.fetchedAt && (Date.now() - slot.fetchedAt) < YTM_TRENDING_TTL_MS && slot.items.length) {
+                const isMore = page > 1;
+                if (isMore ? slot.loadingMore : slot.loading) return;
+                if (!isMore && !force && slot.fetchedAt && (Date.now() - slot.fetchedAt) < YTM_TRENDING_TTL_MS && slot.items.length) {
                     return;
                 }
-                slot.loading = true;
+                if (isMore) slot.loadingMore = true;
+                else slot.loading = true;
                 if (isYtmActive && currentSection === cat && !ytmSearchQuery) renderYtmView();
-                const res = await fetchLiveYouTubeFeed(cat, force);
-                slot.loading = false;
-                slot.fetchedAt = Date.now();
+                const res = await fetchLiveYouTubeFeed(cat, force, page);
+                if (isMore) slot.loadingMore = false;
+                else slot.loading = false;
+                if (!isMore) slot.fetchedAt = Date.now();
                 if (res && Array.isArray(res.items) && res.items.length) {
-                    slot.items = res.items;
+                    if (isMore) {
+                        const existingIds = new Set(slot.items.map(x => x && x.videoId));
+                        const uniqueNew = res.items.filter(x => x && x.videoId && !existingIds.has(x.videoId));
+                        slot.items = [...slot.items, ...uniqueNew];
+                    } else {
+                        slot.items = res.items;
+                    }
+                    slot.page = res.page || page;
+                    slot.hasMore = Boolean(res.hasMore);
                     slot.region = res.region || slot.region;
+                } else if (isMore) {
+                    slot.hasMore = false;
                 }
-                if (cat === 'home' && res && Array.isArray(res.trending) && res.trending.length) {
+                if (!isMore && cat === 'home' && res && Array.isArray(res.trending) && res.trending.length) {
                     slot.trending = res.trending;
                     ytmTrendingState.items = res.trending;
                     ytmTrendingState.region = res.region || ytmTrendingState.region;
@@ -4131,6 +4316,7 @@
                     }
 
                     if (currentSection === 'home') {
+                        renderYtmForYouSection();
                         renderYtmTrendingSection();
                     }
 
@@ -4169,7 +4355,7 @@
                         ? STATE.liveSearchResults.items
                         : [];
                     const feedPool = Object.values(ytmCategoryFeeds).flatMap(f => (f && Array.isArray(f.items)) ? f.items : []);
-                    const knownPool = [...getAllSongsList(), ...(STATE.history || []), ...liveItems, ...(ytmTrendingState.items || []), ...feedPool];
+                    const knownPool = [...getAllSongsList(), ...(STATE.history || []), ...liveItems, ...(ytmTrendingState.items || []), ...(ytmForYouState.items || []), ...feedPool];
                     tracks = (STATE.favorites || []).map(fav => {
                         const vid = typeof fav === 'string' ? fav : (fav && fav.videoId);
                         if (!vid) return null;
@@ -4218,6 +4404,25 @@
                 }
 
                 listTracks.forEach(t => feedEl.appendChild(createYtmVideoCard(t)));
+
+                if (currentSection === 'home') {
+                    const homeSlot = ytmCategoryFeeds.home;
+                    if (homeSlot && homeSlot.hasMore) {
+                        const moreWrap = document.createElement('div');
+                        moreWrap.className = 'ytm-load-more-wrap';
+                        const moreBtn = document.createElement('button');
+                        moreBtn.type = 'button';
+                        moreBtn.className = 'ytm-load-more-btn';
+                        moreBtn.id = 'ytm-home-load-more-btn';
+                        moreBtn.textContent = homeSlot.loadingMore ? 'Loading more videos…' : 'Load More Videos';
+                        moreBtn.disabled = Boolean(homeSlot.loadingMore);
+                        moreBtn.addEventListener('click', () => {
+                            loadYtmCategoryFeed('home', false, (homeSlot.page || 1) + 1);
+                        });
+                        moreWrap.appendChild(moreBtn);
+                        feedEl.appendChild(moreWrap);
+                    }
+                }
             };
 
             const openDrawer = (mode) => {
@@ -4448,7 +4653,6 @@
             }
 
             const searchSuggestEl = document.getElementById('ytm-search-suggest');
-            const YTM_RECENT_KEY = 'sonora_ytm_recent_searches';
             const YTM_DEFAULT_SUGGESTIONS = [
                 'Arijit Singh hits',
                 'Karan Aujla new song',
@@ -4462,19 +4666,10 @@
                 'Live news India'
             ];
 
-            const getRecentSearches = () => {
-                try {
-                    const arr = JSON.parse(localStorage.getItem(YTM_RECENT_KEY) || '[]');
-                    return Array.isArray(arr) ? arr.filter(x => typeof x === 'string' && x.trim()) : [];
-                } catch {
-                    return [];
-                }
-            };
-
             const saveRecentSearch = (term) => {
                 const clean = String(term || '').trim();
                 if (!clean || getVideoId(clean)) return;
-                const next = [clean, ...getRecentSearches().filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+                const next = [clean, ...getRecentSearches().filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 10);
                 try { localStorage.setItem(YTM_RECENT_KEY, JSON.stringify(next)); } catch {}
             };
 
@@ -4645,10 +4840,9 @@
 
             window._syncYouTubeMobileUI = renderYtmView;
 
-            // Default to Premium Mode on mobile viewports (<= 900px)
-            if (window.innerWidth <= 900) {
-                enterYtm();
-            }
+            // Default to Sonora (Premium) Mode on both web/desktop and mobile
+            enterYtm();
+            syncModeDropdownLabels();
         })();
 
         // Background play helper (silent WAV audio keeps WebAudio / MediaSession alive on mobile)

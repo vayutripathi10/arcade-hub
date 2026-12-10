@@ -2066,15 +2066,9 @@ body.eco-mode .player-pane {
 /* ==========================================================================
    EXPERIENCE MODE SWITCHER & SPOTIFY-STYLE PURE AUDIO DECK
    ========================================================================== */
-.experience-mode-switcher {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    padding: 4px;
-    background: rgba(12, 12, 20, 0.88);
-    border: 1px solid rgba(167, 139, 250, 0.22);
-    border-radius: 12px;
-    flex-shrink: 0;
+.experience-mode-switcher,
+.ytm-mode-switcher-wrap {
+    display: none !important;
 }
 
 .exp-mode-premium-btn {
@@ -4861,6 +4855,20 @@ body.eco-mode .player-pane {
     border: 1px solid rgba(255, 0, 51, 0.35);
     padding: 1px 6px;
     border-radius: 999px;
+}
+
+.ytm-foryou-sub {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    padding: 1px 8px;
+    border-radius: 999px;
+    max-width: 195px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .ytm-trending-refresh {
