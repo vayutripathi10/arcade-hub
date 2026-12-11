@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-cache-v405';
+const CACHE_NAME = 'arcade-hub-cache-v406';
 const CORE_ASSETS = [
     'about.html',
     'achievements.html',
@@ -41,6 +41,8 @@ const CORE_ASSETS = [
     'index.html',
     'manifest.json',
     'sonora-manifest.json',
+    'sonora-icon-192.png',
+    'sonora-icon-512.png',
     'neon-arrows-frontend/index.html',
     'neon-arrows-frontend/script.js',
     'neon-arrows-frontend/style.css',
