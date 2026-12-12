@@ -3664,6 +3664,7 @@
             const pasteToggleBtn = document.getElementById('ytm-paste-toggle-btn');
             const npTitle = document.getElementById('ytm-np-title');
             const npSub = document.getElementById('ytm-np-sub');
+            const npFollowBtn = document.getElementById('ytm-np-follow');
             const npLikeBtn = document.getElementById('ytm-np-like');
             const npSaveBtn = document.getElementById('ytm-np-save');
             const npQueueBtn = document.getElementById('ytm-np-queue');
@@ -3716,8 +3717,17 @@
             const YTM_TRENDING_TTL_MS = 60 * 60 * 1000;
             const YTM_RECENT_KEY = 'sonora_ytm_recent_searches';
             const YTM_FORYOU_CACHE_KEY = 'sonora_ytm_foryou_cache';
+            const YTM_FOLLOWED_KEY = 'sonora_ytm_followed_channels';
+            const YTM_HIDDEN_KEY = 'sonora_ytm_hidden_videos';
+            const YTM_HOME_TOPICS = [
+                'All', 'Music', 'Movies', 'Sports', 'News', 'AI & Tech', 'Education',
+                'World News', 'Stock Market', 'Business', 'Fitness', 'Health', 'Yoga', 'Ayurveda'
+            ];
+            let ytmHomeTopic = 'All';
+            let ytmHomeScrollObserver = null;
             const ytmTrendingState = { items: [], loading: false, fetchedAt: 0, region: '' };
             const ytmForYouState = { key: '', keywords: [], items: [], loading: false, fetchedAt: 0 };
+            const ytmFollowedSubsState = { key: '', items: [], loading: false, fetchedAt: 0 };
             const ytmCategoryFeeds = {};
 
             const getRecentSearches = () => {
@@ -3729,9 +3739,264 @@
                 }
             };
 
+            // Feature 2: Combine recent search keywords + recently watched channels/titles from STATE.history
+            const getForYouSeeds = () => {
+                const generic = new Set(['youtube', 'sonora', 'trending', 'for you', 'liked', 'music', 'movies', 'sports', 'news', 'home', 'subs', 'live', 'podcast', 'sonora library']);
+                const seeds = [];
+                const seen = new Set();
+                const pushSeed = (raw) => {
+                    const clean = String(raw || '').trim();
+                    if (!clean || clean.length < 2) return;
+                    const low = clean.toLowerCase();
+                    if (generic.has(low) || seen.has(low)) return;
+                    seen.add(low);
+                    seeds.push(clean);
+                };
+                // Prioritize latest search keywords first
+                getRecentSearches().slice(0, 2).forEach(pushSeed);
+                // Supplement with recently watched channels/artists from STATE.history
+                (STATE.history || []).slice(0, 8).forEach(h => {
+                    if (seeds.length >= 3) return;
+                    if (h && h.channel && !generic.has(String(h.channel).toLowerCase())) {
+                        pushSeed(h.channel);
+                    } else if (h && h.title) {
+                        const shortTitle = String(h.title).split(/[|\-–—(]/)[0].trim();
+                        if (shortTitle.length >= 3 && shortTitle.length <= 36) pushSeed(shortTitle);
+                    }
+                });
+                // If still < 3, fill from remaining search keywords
+                getRecentSearches().forEach(k => { if (seeds.length < 3) pushSeed(k); });
+                return seeds.slice(0, 3);
+            };
+
+            // Feature 3: Real Channel Subscribe / Follow (saved in localStorage)
+            const getFollowedChannels = () => {
+                try {
+                    const arr = JSON.parse(localStorage.getItem(YTM_FOLLOWED_KEY) || '[]');
+                    return Array.isArray(arr) ? arr.filter(x => typeof x === 'string' && x.trim()) : [];
+                } catch {
+                    return [];
+                }
+            };
+
+            const getTrackChannelName = (track) => {
+                if (!track) return '';
+                const ch = String(track.channel || '').trim();
+                if (ch && ch.toLowerCase() !== 'youtube') return ch;
+                const cat = String(track.category || '').trim();
+                if (cat && !['youtube', 'sonora', 'liked', 'trending', 'for you', 'home', 'subs'].includes(cat.toLowerCase())) return cat;
+                return '';
+            };
+
+            const isChannelFollowed = (channelName) => {
+                const clean = String(channelName || '').trim().toLowerCase();
+                if (!clean) return false;
+                return getFollowedChannels().some(c => c.toLowerCase() === clean);
+            };
+
+            const toggleFollowChannel = (channelName) => {
+                const clean = String(channelName || '').trim();
+                if (!clean) {
+                    showToast('Channel name not available');
+                    return;
+                }
+                const current = getFollowedChannels();
+                const exists = current.some(c => c.toLowerCase() === clean.toLowerCase());
+                const next = exists
+                    ? current.filter(c => c.toLowerCase() !== clean.toLowerCase())
+                    : [clean, ...current].slice(0, 20);
+                try { localStorage.setItem(YTM_FOLLOWED_KEY, JSON.stringify(next)); } catch {}
+                ytmFollowedSubsState.fetchedAt = 0; // refresh Subs next view
+                showToast(exists ? `Unfollowed ${clean}` : `Following ${clean} ✓`);
+                updateNowPlayingBar();
+                renderYtmView();
+            };
+
+            const loadYtmFollowedSubsFeed = async (force = false) => {
+                if (!SONORA_YT_API_BASE || ytmFollowedSubsState.loading) return;
+                const followed = getFollowedChannels();
+                if (!followed.length) {
+                    ytmFollowedSubsState.key = '';
+                    ytmFollowedSubsState.items = [];
+                    return;
+                }
+                const key = followed.map(c => c.toLowerCase()).join('|');
+                if (!force && ytmFollowedSubsState.key === key && ytmFollowedSubsState.items.length && (Date.now() - ytmFollowedSubsState.fetchedAt) < YTM_TRENDING_TTL_MS) {
+                    return;
+                }
+                ytmFollowedSubsState.loading = true;
+                ytmFollowedSubsState.key = key;
+                if (isYtmActive && currentSection === 'subs' && !ytmSearchQuery) renderYtmView();
+                const topCh = followed.slice(0, 5);
+                const lists = await Promise.all(topCh.map(ch => fetchLiveYouTubeSearch(ch, 1)));
+                const seen = new Set();
+                const merged = [];
+                const maxLen = Math.max(0, ...lists.map(l => (l || []).length));
+                for (let i = 0; i < maxLen && merged.length < 24; i++) {
+                    for (let idx = 0; idx < lists.length && merged.length < 24; idx++) {
+                        const v = lists[idx] && lists[idx][i];
+                        if (v && v.videoId && !seen.has(v.videoId)) {
+                            seen.add(v.videoId);
+                            merged.push({ ...v, category: topCh[idx] });
+                        }
+                    }
+                }
+                ytmFollowedSubsState.loading = false;
+                ytmFollowedSubsState.fetchedAt = Date.now();
+                ytmFollowedSubsState.items = merged;
+                if (isYtmActive && currentSection === 'subs' && !ytmSearchQuery) renderYtmView();
+            };
+
+            // Feature 4: Time-of-Day Smart Home Ordering
+            const getTimeOfDayMeta = () => {
+                const hr = new Date().getHours();
+                if (hr >= 6 && hr < 11) {
+                    return {
+                        label: '🌅 Morning Mix',
+                        priority: ['News', 'Yoga', 'Ayurveda', 'Health', 'Stock Market', 'World News', 'Music']
+                    };
+                }
+                if (hr >= 11 && hr < 18) {
+                    return {
+                        label: '☀️ Daytime Mix',
+                        priority: ['AI & Tech', 'Business', 'Education', 'Sports', 'World News', 'Stock Market', 'News']
+                    };
+                }
+                return {
+                    label: '🌙 Evening Mix',
+                    priority: ['Music', 'Movies', 'Sports', 'Fitness', 'AI & Tech', 'News', 'Health']
+                };
+            };
+
+            const applyTimeOfDayOrder = (tracks) => {
+                if (!Array.isArray(tracks) || tracks.length <= 1) return tracks || [];
+                const { priority } = getTimeOfDayMeta();
+                const prioSet = new Set(priority);
+                const prioritized = [];
+                const rest = [];
+                tracks.forEach(t => {
+                    if (t && prioSet.has(t.category)) prioritized.push(t);
+                    else rest.push(t);
+                });
+                // Sort prioritized lightly by bucket order while preserving round-robin variety
+                const buckets = new Map();
+                priority.forEach(p => buckets.set(p, []));
+                prioritized.forEach(t => {
+                    const b = buckets.get(t.category);
+                    if (b) b.push(t);
+                });
+                const interleaved = [];
+                const maxB = Math.max(0, ...Array.from(buckets.values()).map(b => b.length));
+                for (let i = 0; i < maxB; i++) {
+                    for (const p of priority) {
+                        const b = buckets.get(p);
+                        if (b && b[i]) interleaved.push(b[i]);
+                    }
+                }
+                return [...interleaved, ...rest];
+            };
+
+            // Feature 5: "Not Interested" / Hide videos
+            const getHiddenVideos = () => {
+                try {
+                    const arr = JSON.parse(localStorage.getItem(YTM_HIDDEN_KEY) || '[]');
+                    return new Set(Array.isArray(arr) ? arr : []);
+                } catch {
+                    return new Set();
+                }
+            };
+
+            const hideVideoId = (videoId) => {
+                if (!videoId) return;
+                const set = getHiddenVideos();
+                set.add(videoId);
+                const trimmed = Array.from(set).slice(-200);
+                try { localStorage.setItem(YTM_HIDDEN_KEY, JSON.stringify(trimmed)); } catch {}
+                showToast('Hidden from feed');
+                renderYtmView();
+            };
+
+            // Feature 1: Topic Filter Chips on Home
+            const renderYtmHomeTopicChips = () => {
+                const bar = document.createElement('div');
+                bar.className = 'ytm-topic-chips';
+                bar.id = 'ytm-home-topic-chips';
+                bar.setAttribute('role', 'tablist');
+                bar.setAttribute('aria-label', 'Home Topics');
+                YTM_HOME_TOPICS.forEach(topic => {
+                    const chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = `ytm-topic-chip${ytmHomeTopic === topic ? ' active' : ''}`;
+                    chip.dataset.topic = topic;
+                    chip.textContent = topic;
+                    chip.addEventListener('click', () => {
+                        if (ytmHomeTopic === topic) return;
+                        ytmHomeTopic = topic;
+                        renderYtmView();
+                    });
+                    bar.appendChild(chip);
+                });
+                feedEl.appendChild(bar);
+            };
+
+            // Feature 6: Continue Watching Mini-Row (last 5 watched videos from STATE.history)
+            const renderYtmContinueWatchingSection = () => {
+                const hidden = getHiddenVideos();
+                const recentWatched = (STATE.history || [])
+                    .filter(t => t && t.videoId && !hidden.has(t.videoId))
+                    .slice(0, 5);
+                if (!recentWatched.length) return;
+
+                const section = document.createElement('section');
+                section.className = 'ytm-trending-section ytm-continue-section';
+                section.id = 'ytm-continue-section';
+
+                const header = document.createElement('div');
+                header.className = 'ytm-trending-header';
+                header.innerHTML = `
+                    <div class="ytm-trending-title-wrap">
+                        <span class="ytm-trending-title">▶ Continue Watching</span>
+                    </div>
+                `;
+                section.appendChild(header);
+
+                const strip = document.createElement('div');
+                strip.className = 'ytm-trending-strip';
+                recentWatched.forEach((t, idx) => {
+                    const thumb = t.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(t.videoId)}/hqdefault.jpg`;
+                    const isPlaying = STATE.activeVideoId === t.videoId;
+                    const progressPct = isPlaying ? 65 : Math.max(18, 72 - idx * 12);
+                    const card = document.createElement('article');
+                    card.className = `ytm-continue-card${isPlaying ? ' playing' : ''}`;
+                    card.innerHTML = `
+                        <div class="ytm-trending-thumb-wrap">
+                            <img src="${escapeHtml(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                            ${t.duration ? `<span class="ytm-trending-dur">${escapeHtml(t.duration)}</span>` : ''}
+                            <div class="ytm-continue-progress"><span style="width:${progressPct}%"></span></div>
+                        </div>
+                        <div class="ytm-trending-meta">
+                            <div class="ytm-trending-name">${escapeHtml(t.title || t.videoId)}</div>
+                            <div class="ytm-trending-sub">${escapeHtml(t.channel || t.category || 'Watched')}</div>
+                        </div>
+                    `;
+                    attachThumbnailFallback(card.querySelector('img'), t.videoId);
+                    card.addEventListener('click', () => {
+                        if (STATE.experienceMode === 'audio') STATE.experienceMode = 'video';
+                        playTrack(t);
+                        mountPlayerToYtm();
+                        updateNowPlayingBar();
+                        shell.classList.add('has-active-player');
+                        renderYtmView();
+                    });
+                    strip.appendChild(card);
+                });
+                section.appendChild(strip);
+                feedEl.appendChild(section);
+            };
+
             const loadYtmForYou = async (force = false) => {
                 if (!SONORA_YT_API_BASE || ytmForYouState.loading) return;
-                const keywords = getRecentSearches().slice(0, 3);
+                const keywords = getForYouSeeds();
                 if (!keywords.length) {
                     ytmForYouState.key = '';
                     ytmForYouState.keywords = [];
@@ -3787,14 +4052,16 @@
 
             const renderYtmForYouSection = () => {
                 if (!SONORA_YT_API_BASE) return;
-                const keywords = getRecentSearches().slice(0, 3);
+                const keywords = getForYouSeeds();
                 if (!keywords.length) return;
                 const key = keywords.map(k => k.toLowerCase()).join('|');
                 const stale = ytmForYouState.key !== key || !ytmForYouState.fetchedAt || (Date.now() - ytmForYouState.fetchedAt) >= YTM_TRENDING_TTL_MS;
                 if (stale && !ytmForYouState.loading) {
                     loadYtmForYou(false);
                 }
-                if (!ytmForYouState.loading && !ytmForYouState.items.length) return;
+                const hidden = getHiddenVideos();
+                const visibleItems = (ytmForYouState.items || []).filter(yt => yt && yt.videoId && !hidden.has(yt.videoId));
+                if (!ytmForYouState.loading && !visibleItems.length) return;
 
                 const section = document.createElement('section');
                 section.className = 'ytm-trending-section ytm-foryou-section';
@@ -3819,7 +4086,7 @@
                 const strip = document.createElement('div');
                 strip.className = 'ytm-trending-strip';
 
-                if (ytmForYouState.loading && !ytmForYouState.items.length) {
+                if (ytmForYouState.loading && !visibleItems.length) {
                     for (let i = 0; i < 4; i++) {
                         const sk = document.createElement('div');
                         sk.className = 'ytm-trending-card ytm-trending-skeleton';
@@ -3827,7 +4094,7 @@
                         strip.appendChild(sk);
                     }
                 } else {
-                    ytmForYouState.items.forEach(yt => {
+                    visibleItems.forEach(yt => {
                         const track = {
                             id: `yt-${yt.videoId}`,
                             videoId: yt.videoId,
@@ -4081,11 +4348,25 @@
                 if (npSub) npSub.textContent = (track && track.category) ? `${track.category} · Ad-Free` : 'Sonora Ad-Free Player';
                 if (npLikeBtn && vid) {
                     const isFav = STATE.favorites.includes(vid);
-                    npLikeBtn.textContent = isFav ? '❤️' : '🤍';
+                    npLikeBtn.classList.toggle('is-liked', isFav);
+                    npLikeBtn.setAttribute('aria-pressed', String(isFav));
                 }
                 if (npSaveBtn && vid) {
                     const isSaved = STATE.items.some(i => i.videoId === vid);
-                    npSaveBtn.textContent = isSaved ? '✅' : '🔖';
+                    npSaveBtn.classList.toggle('is-saved', isSaved);
+                    npSaveBtn.setAttribute('aria-pressed', String(isSaved));
+                }
+                if (npFollowBtn) {
+                    const ch = getTrackChannelName(track);
+                    if (ch) {
+                        const followed = isChannelFollowed(ch);
+                        npFollowBtn.hidden = false;
+                        npFollowBtn.textContent = followed ? '✓ Following' : '+ Follow';
+                        npFollowBtn.classList.toggle('is-following', followed);
+                        npFollowBtn.title = followed ? `Unfollow ${ch}` : `Follow ${ch}`;
+                    } else {
+                        npFollowBtn.hidden = true;
+                    }
                 }
             };
 
@@ -4115,6 +4396,10 @@
                 const isFav = STATE.favorites.includes(track.videoId);
                 const isSaved = STATE.items.some(i => i.videoId === track.videoId);
 
+                const chName = getTrackChannelName(track);
+                const isFollowed = chName ? isChannelFollowed(chName) : false;
+                const showHideBtn = YTM_FEED_TABS.has(currentSection);
+
                 card.innerHTML = `
                     <div class="ytm-thumb-box">
                         <img class="ytm-thumb-img" src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">
@@ -4124,7 +4409,10 @@
                         <span class="ytm-avatar">${escapeHtml(initial)}</span>
                         <div class="ytm-card-meta">
                             <div class="ytm-card-title">${escapeHtml(track.title || 'Untitled Video')}</div>
-                            <div class="ytm-card-sub">${escapeHtml(track.channel || catLabel)} · Ad-Free</div>
+                            <div class="ytm-card-sub">
+                                <span>${escapeHtml(track.channel || catLabel)} · ${escapeHtml(catLabel)}</span>
+                                ${chName ? `<button type="button" class="ytm-card-follow-btn${isFollowed ? ' is-following' : ''}" title="${isFollowed ? 'Unfollow' : 'Follow'} ${escapeHtml(chName)}">${isFollowed ? '✓ Following' : '+ Follow'}</button>` : ''}
+                            </div>
                         </div>
                         <div class="ytm-card-actions">
                             <button type="button" class="ytm-card-act-btn ytm-act-like" title="Like">${isFav ? '❤️' : '🤍'}</button>
@@ -4132,6 +4420,7 @@
                             ${currentSection === 'queue'
                                 ? '<button type="button" class="ytm-card-act-btn ytm-act-remove-queue" title="Remove from Queue" aria-label="Remove from Queue">✕</button>'
                                 : '<button type="button" class="ytm-card-act-btn ytm-act-queue" title="Add to Queue">➕</button>'}
+                            ${showHideBtn ? '<button type="button" class="ytm-card-act-btn ytm-act-hide" title="Not Interested / Hide" aria-label="Not Interested">🚫</button>' : ''}
                             <button type="button" class="ytm-card-act-btn ytm-act-share" title="Copy Link">🔗</button>
                         </div>
                     </div>
@@ -4140,8 +4429,24 @@
                 const imgEl = card.querySelector('.ytm-thumb-img');
                 attachThumbnailFallback(imgEl, track.videoId);
 
+                const cardFollowBtn = card.querySelector('.ytm-card-follow-btn');
+                if (cardFollowBtn) {
+                    cardFollowBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        toggleFollowChannel(chName);
+                    });
+                }
+
+                const hideBtn = card.querySelector('.ytm-act-hide');
+                if (hideBtn) {
+                    hideBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        hideVideoId(track.videoId);
+                    });
+                }
+
                 card.addEventListener('click', (e) => {
-                    if (e.target.closest('.ytm-card-actions')) return;
+                    if (e.target.closest('.ytm-card-actions') || e.target.closest('.ytm-card-follow-btn')) return;
                     if (STATE.experienceMode === 'audio') {
                         STATE.experienceMode = 'video';
                     }
@@ -4307,47 +4612,121 @@
                     return;
                 }
 
+                if (ytmHomeScrollObserver) {
+                    ytmHomeScrollObserver.disconnect();
+                    ytmHomeScrollObserver = null;
+                }
+
+                const hiddenSet = getHiddenVideos();
                 let tracks = [];
                 if (YTM_FEED_TABS.has(currentSection)) {
-                    const slot = ytmCategoryFeeds[currentSection];
-                    const stale = !slot || !slot.fetchedAt || (Date.now() - slot.fetchedAt) >= YTM_TRENDING_TTL_MS;
-                    if (stale && (!slot || !slot.loading)) {
-                        loadYtmCategoryFeed(currentSection, false);
+                    const followedList = currentSection === 'subs' ? getFollowedChannels() : [];
+                    const useFollowedSubs = currentSection === 'subs' && followedList.length > 0;
+
+                    if (useFollowedSubs) {
+                        const subsKey = followedList.map(c => c.toLowerCase()).join('|');
+                        const subsStale = ytmFollowedSubsState.key !== subsKey || !ytmFollowedSubsState.fetchedAt || (Date.now() - ytmFollowedSubsState.fetchedAt) >= YTM_TRENDING_TTL_MS;
+                        if (subsStale && !ytmFollowedSubsState.loading) {
+                            loadYtmFollowedSubsFeed(false);
+                        }
+                    } else {
+                        const slot = ytmCategoryFeeds[currentSection];
+                        const stale = !slot || !slot.fetchedAt || (Date.now() - slot.fetchedAt) >= YTM_TRENDING_TTL_MS;
+                        if (stale && (!slot || !slot.loading)) {
+                            loadYtmCategoryFeed(currentSection, false);
+                        }
                     }
 
                     if (currentSection === 'home') {
-                        renderYtmForYouSection();
-                        renderYtmTrendingSection();
+                        renderYtmHomeTopicChips();
+                        if (ytmHomeTopic === 'All') {
+                            renderYtmContinueWatchingSection();
+                            renderYtmForYouSection();
+                            renderYtmTrendingSection();
+                        }
+                    }
+
+                    if (currentSection === 'subs') {
+                        const subsBar = document.createElement('div');
+                        subsBar.className = 'ytm-subs-bar';
+                        subsBar.id = 'ytm-subs-bar';
+                        if (followedList.length) {
+                            followedList.forEach(ch => {
+                                const pill = document.createElement('span');
+                                pill.className = 'ytm-subs-chip';
+                                pill.innerHTML = `<span>✓ ${escapeHtml(ch)}</span><button type="button" class="ytm-subs-unfollow" title="Unfollow ${escapeHtml(ch)}" aria-label="Unfollow ${escapeHtml(ch)}">✕</button>`;
+                                pill.querySelector('.ytm-subs-unfollow').addEventListener('click', () => toggleFollowChannel(ch));
+                                subsBar.appendChild(pill);
+                            });
+                        } else {
+                            subsBar.innerHTML = `<span class="ytm-subs-hint">Tap <strong>+ Follow</strong> on any video or player bar to see your favorite channels here.</span>`;
+                        }
+                        feedEl.appendChild(subsBar);
                     }
 
                     const meta = YTM_TAB_META[currentSection] || { title: currentSection, empty: 'No videos found.' };
+                    const todMeta = getTimeOfDayMeta();
+                    const headerTitle = currentSection === 'home'
+                        ? (ytmHomeTopic === 'All' ? `${todMeta.label} · All Topics` : `✨ ${ytmHomeTopic}`)
+                        : (useFollowedSubs ? `📺 Following (${followedList.length})` : meta.title);
+
                     const secHdr = document.createElement('div');
                     secHdr.className = 'ytm-feed-cat-header';
                     secHdr.innerHTML = `
-                        <span>${meta.title}</span>
+                        <span>${escapeHtml(headerTitle)}</span>
                         <button type="button" class="ytm-trending-refresh" title="Refresh" aria-label="Refresh">↻</button>
                     `;
                     secHdr.querySelector('.ytm-trending-refresh').addEventListener('click', () => {
-                        loadYtmCategoryFeed(currentSection, true);
+                        if (useFollowedSubs) loadYtmFollowedSubsFeed(true);
+                        else loadYtmCategoryFeed(currentSection, true);
                         showToast('Refreshing feed…');
                     });
                     feedEl.appendChild(secHdr);
 
-                    const currentSlot = ytmCategoryFeeds[currentSection];
-                    if ((!currentSlot || currentSlot.loading) && !(currentSlot && currentSlot.items.length)) {
-                        feedEl.appendChild(createLiveSkeletonGrid(6));
-                        return;
+                    if (useFollowedSubs) {
+                        if (ytmFollowedSubsState.loading && !ytmFollowedSubsState.items.length) {
+                            feedEl.appendChild(createLiveSkeletonGrid(6));
+                            return;
+                        }
+                        tracks = (ytmFollowedSubsState.items || []).map(yt => ({
+                            id: `yt-${yt.videoId}`,
+                            videoId: yt.videoId,
+                            title: yt.title || `YouTube Video (${yt.videoId})`,
+                            category: yt.category || yt.channel || 'Following',
+                            channel: yt.channel || yt.category || 'YouTube',
+                            duration: yt.duration || '',
+                            thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
+                        }));
+                    } else {
+                        const currentSlot = ytmCategoryFeeds[currentSection];
+                        if ((!currentSlot || currentSlot.loading) && !(currentSlot && currentSlot.items.length)) {
+                            feedEl.appendChild(createLiveSkeletonGrid(6));
+                            return;
+                        }
+
+                        tracks = ((currentSlot && currentSlot.items) || []).map(yt => ({
+                            id: `yt-${yt.videoId}`,
+                            videoId: yt.videoId,
+                            title: yt.title || `YouTube Video (${yt.videoId})`,
+                            category: yt.category || yt.channel || currentSection,
+                            channel: yt.channel || 'YouTube',
+                            duration: yt.duration || '',
+                            thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
+                        }));
+
+                        if (currentSection === 'home') {
+                            if (ytmHomeTopic !== 'All') {
+                                tracks = tracks.filter(t => String(t.category || '').toLowerCase() === ytmHomeTopic.toLowerCase());
+                                if (tracks.length < 6 && currentSlot && currentSlot.hasMore && !currentSlot.loadingMore) {
+                                    loadYtmCategoryFeed('home', false, (currentSlot.page || 1) + 1);
+                                }
+                            } else {
+                                tracks = applyTimeOfDayOrder(tracks);
+                            }
+                        }
                     }
 
-                    tracks = ((currentSlot && currentSlot.items) || []).map(yt => ({
-                        id: `yt-${yt.videoId}`,
-                        videoId: yt.videoId,
-                        title: yt.title || `YouTube Video (${yt.videoId})`,
-                        category: yt.category || yt.channel || currentSection,
-                        channel: yt.channel || 'YouTube',
-                        duration: yt.duration || '',
-                        thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
-                    }));
+                    tracks = tracks.filter(t => t && t.videoId && !hiddenSet.has(t.videoId));
                 } else if (currentSection === 'library') {
                     tracks = getAllSongsList();
                 } else if (currentSection === 'liked') {
@@ -4421,6 +4800,16 @@
                         });
                         moreWrap.appendChild(moreBtn);
                         feedEl.appendChild(moreWrap);
+                        // Feature 5: Infinite Scroll via IntersectionObserver
+                        if ('IntersectionObserver' in window && !homeSlot.loadingMore) {
+                            ytmHomeScrollObserver = new IntersectionObserver((entries) => {
+                                if (entries.some(e => e.isIntersecting) && homeSlot.hasMore && !homeSlot.loadingMore) {
+                                    if (ytmHomeScrollObserver) ytmHomeScrollObserver.disconnect();
+                                    loadYtmCategoryFeed('home', false, (homeSlot.page || 1) + 1);
+                                }
+                            }, { root: feedEl, rootMargin: '220px' });
+                            ytmHomeScrollObserver.observe(moreWrap);
+                        }
                     }
                 }
             };
@@ -4805,6 +5194,17 @@
                 });
             }
 
+            if (npFollowBtn) {
+                npFollowBtn.addEventListener('click', () => {
+                    const track = getActiveOrResumedTrack();
+                    const ch = getTrackChannelName(track);
+                    if (!ch) {
+                        showToast('Play a video to follow its channel');
+                        return;
+                    }
+                    toggleFollowChannel(ch);
+                });
+            }
             if (npLikeBtn) {
                 npLikeBtn.addEventListener('click', () => {
                     const track = getActiveOrResumedTrack();

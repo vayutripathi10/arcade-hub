@@ -4107,51 +4107,86 @@ body.eco-mode .player-pane {
     .ytm-now-playing-bar {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 12px;
-        background: #0f0f0f;
+        justify-content: center;
+        padding: 7px 10px;
+        background: #0f0f12;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .ytm-np-meta {
-        flex: 1;
-        min-width: 0;
+        display: none !important;
     }
 
-    .ytm-np-title {
-        font-size: 0.9rem;
+    .ytm-np-follow-btn {
+        height: 28px;
+        padding: 0 11px;
+        font-size: 0.68rem;
         font-weight: 700;
-        color: #ffffff;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .ytm-np-sub {
-        font-size: 0.72rem;
-        color: #aaaaaa;
-        margin-top: 2px;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #0f0f12;
+        border: none;
+        flex-shrink: 0;
+        margin-right: auto;
     }
 
     .ytm-np-actions {
         display: flex;
         align-items: center;
-        gap: 6px;
-        flex-shrink: 0;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .ytm-np-actions::-webkit-scrollbar {
+        display: none;
     }
 
     .ytm-np-btn {
-        background: rgba(255, 255, 255, 0.1);
-        border: none;
-        color: #ffffff;
+        background: #1a1a22;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #e4e4ec;
         width: 32px;
         height: 32px;
         border-radius: 50%;
-        font-size: 0.85rem;
+        font-size: 0.72rem;
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        flex-shrink: 0;
         cursor: pointer;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .ytm-np-btn svg {
+        width: 14px;
+        height: 14px;
+    }
+
+    .ytm-np-btn:active {
+        background: rgba(255, 255, 255, 0.16);
+    }
+
+    .ytm-np-btn.is-liked {
+        color: #ff0033;
+        border-color: rgba(255, 0, 51, 0.5);
+        background: rgba(255, 0, 51, 0.14);
+    }
+
+    .ytm-np-btn.is-liked svg {
+        fill: #ff0033;
+    }
+
+    .ytm-np-btn.is-saved {
+        color: #a78bfa;
+        border-color: rgba(167, 139, 250, 0.5);
+        background: rgba(139, 92, 246, 0.16);
+    }
+
+    .ytm-np-btn.is-saved svg {
+        fill: #a78bfa;
     }
 
     /* Library Filter Chips */
@@ -4222,17 +4257,6 @@ body.eco-mode .player-pane {
     .ytm-feed::-webkit-scrollbar-thumb {
         background: rgba(255, 255, 255, 0.2);
         border-radius: 999px;
-    }
-
-    .ytm-now-playing-bar {
-        gap: 8px;
-        padding: 8px 10px;
-    }
-
-    .ytm-np-btn {
-        width: 29px;
-        height: 29px;
-        font-size: 0.8rem;
     }
 
     .ytm-feed::-webkit-scrollbar-thumb:active {
@@ -5254,4 +5278,191 @@ body.eco-mode .player-pane {
 .ytm-load-more-btn:disabled {
     opacity: 0.6;
     cursor: default;
+}
+
+/* Feature 1: Home Topic Filter Chips (hidden per user request) */
+.ytm-topic-chips {
+    display: none !important;
+}
+
+.ytm-topic-chips::-webkit-scrollbar {
+    display: none;
+}
+
+.ytm-topic-chip {
+    flex-shrink: 0;
+    background: #181820;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e4e4ec;
+    border-radius: 999px;
+    padding: 7px 16px;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.ytm-topic-chip:hover {
+    background: #23232e;
+}
+
+.ytm-topic-chip.active {
+    background: #ffffff;
+    color: #6d28d9;
+    border-color: #ffffff;
+    font-weight: 700;
+}
+
+/* Feature 6: Continue Watching Compact Strip */
+.ytm-continue-card {
+    flex: 0 0 148px;
+    width: 148px;
+    background: #16161d;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+}
+
+.ytm-continue-card.playing {
+    border-color: rgba(255, 0, 51, 0.65);
+}
+
+.ytm-continue-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.25);
+}
+
+.ytm-continue-progress span {
+    display: block;
+    height: 100%;
+    background: #ff0033;
+}
+
+/* Feature 3: Follow / Subscribe Buttons & Subs Bar */
+.ytm-np-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+.ytm-np-follow-btn {
+    background: #ffffff;
+    color: #0f0f12;
+    border: none;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-family: inherit;
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    margin-right: 4px;
+    transition: background 0.16s ease, color 0.16s ease;
+}
+
+.ytm-np-follow-btn.is-following {
+    background: rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.ytm-card-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ytm-card-follow-btn {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-family: inherit;
+    font-size: 0.66rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ytm-card-follow-btn.is-following {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+}
+
+.ytm-subs-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    scrollbar-width: none;
+}
+
+.ytm-subs-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.ytm-subs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: #a7f3d0;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+}
+
+.ytm-subs-unfollow {
+    background: transparent;
+    border: none;
+    color: #cbd5e1;
+    font-size: 0.72rem;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+.ytm-subs-hint {
+    font-size: 0.78rem;
+    color: #94a3b8;
+}
+
+/* Monochrome Transparent SVG Icons for Bottom Nav (Home, Liked, Saved) */
+.ytm-nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ytm-nav-icon svg {
+    width: 19px;
+    height: 19px;
+    display: block;
+    color: #a0a0ab;
+    transition: color 0.16s ease, fill 0.16s ease;
+}
+
+.ytm-nav-item.active .ytm-nav-icon svg {
+    color: #ffffff;
+    fill: rgba(255, 255, 255, 0.18);
 }
