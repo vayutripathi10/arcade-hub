@@ -55,6 +55,128 @@
         .back-link:hover {
             transform: translateX(-5px);
         }
+
+        /* Contact Page Layout & Glassmorphic Form UI */
+        main.container {
+            width: 100%;
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 84px 20px 56px;
+            flex: 1;
+            box-sizing: border-box;
+        }
+        .contact-container {
+            background: rgba(18, 22, 36, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 22px;
+            padding: 36px 32px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+        }
+        .contact-header {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+        .contact-header h1 {
+            font-size: clamp(1.8rem, 4vw, 2.35rem);
+            font-weight: 800;
+            margin: 0 0 10px;
+            background: linear-gradient(135deg, #ffffff 0%, #38bdf8 55%, #00ffcc 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.02em;
+        }
+        .contact-header p {
+            color: #94a3b8;
+            font-size: 0.96rem;
+            line-height: 1.55;
+            margin: 0 auto;
+            max-width: 480px;
+        }
+        #contact-form {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .form-group label {
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: #e2e8f0;
+            letter-spacing: 0.01em;
+        }
+        .form-group input,
+        .form-group textarea {
+            width: 100%;
+            box-sizing: border-box;
+            background: rgba(10, 14, 24, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            padding: 13px 15px;
+            color: #f8fafc;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+        .form-group input::placeholder,
+        .form-group textarea::placeholder {
+            color: #64748b;
+        }
+        .form-group input:focus,
+        .form-group textarea:focus {
+            border-color: #00ffcc;
+            background: rgba(10, 14, 24, 0.95);
+            box-shadow: 0 0 0 3px rgba(0, 255, 204, 0.16);
+        }
+        .form-group textarea {
+            resize: vertical;
+            min-height: 130px;
+            line-height: 1.5;
+        }
+        .submit-btn {
+            margin-top: 6px;
+            width: 100%;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #00ffcc 0%, #38bdf8 100%);
+            color: #071019;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+            cursor: pointer;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+            box-shadow: 0 10px 26px rgba(0, 255, 204, 0.24);
+        }
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 32px rgba(0, 255, 204, 0.34);
+        }
+        .submit-btn:active {
+            transform: translateY(0);
+        }
+        .submit-btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+            transform: none;
+        }
+        @media (max-width: 600px) {
+            main.container {
+                padding: 78px 14px 40px;
+            }
+            .contact-container {
+                padding: 24px 18px;
+                border-radius: 18px;
+            }
+        }
     </style><!-- Dark Mode Ad Formatting -->
     <style>
         .ad-container { background-color: transparent !important; }

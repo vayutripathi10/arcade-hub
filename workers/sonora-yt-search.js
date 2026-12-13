@@ -14,7 +14,66 @@ const CORS_HEADERS = {
     'Content-Type': 'application/json; charset=utf-8'
 };
 
-function extractVideosFromHtml(html, limit = 18) {
+function extractLockupItem(lvm) {
+    if (!lvm || typeof lvm !== 'object') return null;
+    const contentType = String(lvm.contentType || '');
+    const isPlaylist = contentType.includes('PLAYLIST') || contentType.includes('COURSE') || contentType.includes('MIX');
+    const meta = lvm.metadata && lvm.metadata.lockupMetadataViewModel;
+    const title = (meta && meta.title && meta.title.content) || '';
+    const rows = (meta && meta.metadata && meta.metadata.contentMetadataViewModel && meta.metadata.contentMetadataViewModel.metadataRows) || [];
+    let channel = '';
+    for (const r of rows) {
+        if (r && Array.isArray(r.metadataParts) && r.metadataParts[0] && r.metadataParts[0].text && r.metadataParts[0].text.content) {
+            channel = r.metadataParts[0].text.content;
+            break;
+        }
+    }
+    const watchCmd = lvm.rendererContext && lvm.rendererContext.commandContext && lvm.rendererContext.commandContext.onTap && lvm.rendererContext.commandContext.onTap.innertubeCommand && lvm.rendererContext.commandContext.onTap.innertubeCommand.watchEndpoint;
+
+    let badgeText = '';
+    const imgObj = lvm.contentImage || {};
+    const thumbModel = (imgObj.collectionThumbnailViewModel && imgObj.collectionThumbnailViewModel.primaryThumbnail && imgObj.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel)
+        || imgObj.thumbnailViewModel
+        || null;
+    const overlays = (thumbModel && Array.isArray(thumbModel.overlays)) ? thumbModel.overlays : [];
+    for (const ov of overlays) {
+        const b1 = ov && ov.thumbnailOverlayBadgeViewModel && ov.thumbnailOverlayBadgeViewModel.thumbnailBadges && ov.thumbnailOverlayBadgeViewModel.thumbnailBadges[0] && ov.thumbnailOverlayBadgeViewModel.thumbnailBadges[0].thumbnailBadgeViewModel;
+        const b2 = ov && ov.thumbnailBottomOverlayViewModel && ov.thumbnailBottomOverlayViewModel.badges && ov.thumbnailBottomOverlayViewModel.badges[0] && ov.thumbnailBottomOverlayViewModel.badges[0].thumbnailBadgeViewModel;
+        const txt = (b1 && b1.text) || (b2 && b2.text) || '';
+        if (txt) { badgeText = txt; break; }
+    }
+    const sources = thumbModel && thumbModel.image && Array.isArray(thumbModel.image.sources) ? thumbModel.image.sources : [];
+    const thumbUrl = sources.length ? sources[sources.length - 1].url : '';
+
+    if (isPlaylist) {
+        const playlistId = (watchCmd && watchCmd.playlistId) || lvm.contentId || '';
+        const firstVideoId = (watchCmd && watchCmd.videoId) || '';
+        if (!playlistId || !firstVideoId) return null;
+        return {
+            isPlaylist: true,
+            playlistId,
+            videoId: firstVideoId,
+            title: title || `YouTube Playlist (${playlistId})`,
+            channel: channel || 'YouTube',
+            videoCount: badgeText || 'Playlist',
+            duration: badgeText || 'Playlist',
+            thumbnail: thumbUrl || `https://i.ytimg.com/vi/${firstVideoId}/hqdefault.jpg`
+        };
+    }
+
+    const videoId = (watchCmd && watchCmd.videoId) || lvm.contentId || '';
+    if (!videoId || videoId.length !== 11) return null;
+    return {
+        isPlaylist: false,
+        videoId,
+        title: title || `YouTube Video (${videoId})`,
+        channel: channel || 'YouTube',
+        duration: badgeText || '',
+        thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    };
+}
+
+function extractVideosFromHtml(html, limit = 18, includePlaylists = false) {
     const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
     if (!match) return [];
     const data = JSON.parse(match[1]);
@@ -28,12 +87,46 @@ function extractVideosFromHtml(html, limit = 18) {
             if (!seen.has(v.videoId)) {
                 seen.add(v.videoId);
                 results.push({
+                    isPlaylist: false,
                     videoId: v.videoId,
                     title: (v.title && v.title.runs ? v.title.runs.map(r => r.text).join('') : '') || `YouTube Video (${v.videoId})`,
                     channel: (v.ownerText && v.ownerText.runs && v.ownerText.runs[0] ? v.ownerText.runs[0].text : '') || 'YouTube',
                     duration: (v.lengthText && v.lengthText.simpleText) || '',
                     thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
                 });
+            }
+            return;
+        }
+        if (includePlaylists && node.playlistRenderer && node.playlistRenderer.playlistId) {
+            const p = node.playlistRenderer;
+            const pid = p.playlistId;
+            const firstVid = (p.navigationEndpoint && p.navigationEndpoint.watchEndpoint && p.navigationEndpoint.watchEndpoint.videoId)
+                || (p.videos && p.videos[0] && p.videos[0].childVideoRenderer && p.videos[0].childVideoRenderer.videoId)
+                || '';
+            if (pid && firstVid && !seen.has(`pl:${pid}`)) {
+                seen.add(`pl:${pid}`);
+                const cnt = p.videoCount ? `${p.videoCount} videos` : 'Playlist';
+                results.push({
+                    isPlaylist: true,
+                    playlistId: pid,
+                    videoId: firstVid,
+                    title: (p.title && (p.title.simpleText || (p.title.runs && p.title.runs.map(r => r.text).join('')))) || `Playlist (${pid})`,
+                    channel: (p.shortBylineText && p.shortBylineText.runs && p.shortBylineText.runs[0] ? p.shortBylineText.runs[0].text : '') || 'YouTube',
+                    videoCount: cnt,
+                    duration: cnt,
+                    thumbnail: `https://i.ytimg.com/vi/${firstVid}/hqdefault.jpg`
+                });
+            }
+            return;
+        }
+        if (includePlaylists && node.lockupViewModel) {
+            const item = extractLockupItem(node.lockupViewModel);
+            if (item) {
+                const key = item.isPlaylist ? `pl:${item.playlistId}` : item.videoId;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    results.push(item);
+                }
             }
             return;
         }
@@ -46,6 +139,110 @@ function extractVideosFromHtml(html, limit = 18) {
 
     walk(data);
     return results;
+}
+
+function extractRelatedFromWatchHtml(html, limit = 20) {
+    const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+    if (!match) return [];
+    const data = JSON.parse(match[1]);
+    const secRoot = data && data.contents && data.contents.twoColumnWatchNextResults && data.contents.twoColumnWatchNextResults.secondaryResults && data.contents.twoColumnWatchNextResults.secondaryResults.secondaryResults;
+    if (!secRoot) return [];
+    const results = [];
+    const seen = new Set();
+
+    function walk(node) {
+        if (!node || typeof node !== 'object' || results.length >= limit) return;
+        if (node.compactVideoRenderer && node.compactVideoRenderer.videoId) {
+            const v = node.compactVideoRenderer;
+            if (!seen.has(v.videoId)) {
+                seen.add(v.videoId);
+                results.push({
+                    isPlaylist: false,
+                    videoId: v.videoId,
+                    title: (v.title && (v.title.simpleText || (v.title.runs && v.title.runs.map(r => r.text).join('')))) || `YouTube Video (${v.videoId})`,
+                    channel: (v.longBylineText && v.longBylineText.runs && v.longBylineText.runs[0] ? v.longBylineText.runs[0].text : '') || 'YouTube',
+                    duration: (v.lengthText && v.lengthText.simpleText) || '',
+                    thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
+                });
+            }
+            return;
+        }
+        if (node.lockupViewModel) {
+            const item = extractLockupItem(node.lockupViewModel);
+            if (item) {
+                const key = item.isPlaylist ? `pl:${item.playlistId}` : item.videoId;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    results.push(item);
+                }
+            }
+            return;
+        }
+        if (Array.isArray(node)) {
+            for (const item of node) walk(item);
+        } else {
+            for (const key of Object.keys(node)) walk(node[key]);
+        }
+    }
+
+    walk(secRoot);
+    return results;
+}
+
+function extractPlaylistItemsFromHtml(html, playlistId, limit = 100) {
+    const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+    if (!match) return { title: '', totalVideos: 0, items: [] };
+    const data = JSON.parse(match[1]);
+    const pl = data && data.contents && data.contents.twoColumnWatchNextResults && data.contents.twoColumnWatchNextResults.playlist && data.contents.twoColumnWatchNextResults.playlist.playlist;
+    const items = [];
+    const seen = new Set();
+    let title = (pl && pl.title) || '';
+    let totalVideos = (pl && pl.totalVideos) || 0;
+
+    if (pl && Array.isArray(pl.contents)) {
+        pl.contents.forEach((c, idx) => {
+            if (items.length >= limit) return;
+            const v = c && c.playlistPanelVideoRenderer;
+            if (!v || !v.videoId || seen.has(v.videoId)) return;
+            seen.add(v.videoId);
+            items.push({
+                index: idx + 1,
+                videoId: v.videoId,
+                playlistId,
+                title: (v.title && (v.title.simpleText || (v.title.runs && v.title.runs.map(r => r.text).join('')))) || `Video ${idx + 1}`,
+                channel: (v.longBylineText && v.longBylineText.runs && v.longBylineText.runs[0] ? v.longBylineText.runs[0].text : '')
+                    || (v.shortBylineText && v.shortBylineText.runs && v.shortBylineText.runs[0] ? v.shortBylineText.runs[0].text : '')
+                    || 'YouTube',
+                duration: (v.lengthText && v.lengthText.simpleText) || '',
+                thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
+            });
+        });
+    } else {
+        function walk(node) {
+            if (!node || typeof node !== 'object' || items.length >= limit) return;
+            if (node.playlistVideoRenderer && node.playlistVideoRenderer.videoId) {
+                const v = node.playlistVideoRenderer;
+                if (!seen.has(v.videoId)) {
+                    seen.add(v.videoId);
+                    items.push({
+                        index: items.length + 1,
+                        videoId: v.videoId,
+                        playlistId,
+                        title: (v.title && v.title.runs ? v.title.runs.map(r => r.text).join('') : '') || `Video ${items.length + 1}`,
+                        channel: (v.shortBylineText && v.shortBylineText.runs && v.shortBylineText.runs[0] ? v.shortBylineText.runs[0].text : '') || 'YouTube',
+                        duration: (v.lengthText && v.lengthText.simpleText) || '',
+                        thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
+                    });
+                }
+                return;
+            }
+            if (Array.isArray(node)) node.forEach(walk);
+            else Object.values(node).forEach(walk);
+        }
+        walk(data);
+    }
+
+    return { title, totalVideos: totalVideos || items.length, items };
 }
 
 function formatIsoDuration(iso) {
@@ -140,6 +337,8 @@ export default {
             if (url.pathname === '/search') {
                 const q = (url.searchParams.get('q') || '').trim();
                 const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+                const sort = (url.searchParams.get('sort') || '').toLowerCase();
+                const filter = (url.searchParams.get('filter') || '').toLowerCase();
                 if (!q) {
                     return new Response(JSON.stringify({ error: 'Missing query parameter q' }), {
                         status: 400,
@@ -147,37 +346,131 @@ export default {
                     });
                 }
 
-                const queries = page === 1
-                    ? [
-                        `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
-                        `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`
-                    ]
-                    : [
+                const wantsPlaylistBoost = !filter && !sort && page === 1 && /\b(playlist|course|series|lectures?|full\s+course|tutorials?)\b/i.test(q);
+                let queries = [];
+                if (sort === 'date' || filter === 'latest') {
+                    queries = [`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=CAI%253D`];
+                } else if (filter === 'playlists') {
+                    queries = [`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAw%253D%253D`];
+                } else if (filter === 'videos') {
+                    queries = [`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`];
+                } else if (page === 1) {
+                    queries = wantsPlaylistBoost
+                        ? [
+                            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAw%253D%253D`,
+                            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+                            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`
+                        ]
+                        : [
+                            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+                            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`
+                        ];
+                } else {
+                    queries = [
                         `https://www.youtube.com/results?search_query=${encodeURIComponent(q + (page === 2 ? ' official' : ' latest'))}&sp=EgIQAQ%253D%253D`,
                         `https://www.youtube.com/results?search_query=${encodeURIComponent(q + (page === 2 ? ' full' : ' hits'))}`
                     ];
+                }
                 const htmlList = await Promise.all(
                     queries.map(u => fetch(u, { headers: YT_HEADERS }).then(r => r.text()).catch(() => ''))
                 );
                 const seen = new Set();
                 const items = [];
-                for (const html of htmlList) {
-                    if (!html) continue;
-                    for (const v of extractVideosFromHtml(html, 30)) {
-                        if (v && v.videoId && !seen.has(v.videoId)) {
-                            seen.add(v.videoId);
+                htmlList.forEach((html, idx) => {
+                    if (!html || items.length >= 40) return;
+                    const isPlOnlyQuery = filter === 'playlists' || (wantsPlaylistBoost && idx === 0);
+                    const includePlaylists = filter !== 'videos' && sort !== 'date' && filter !== 'latest' && (isPlOnlyQuery || (page === 1 && idx <= (wantsPlaylistBoost ? 1 : 0)));
+                    const extracted = extractVideosFromHtml(html, isPlOnlyQuery ? 25 : 30, includePlaylists);
+                    for (const v of extracted) {
+                        if (filter === 'playlists' && !v.isPlaylist) continue;
+                        if (wantsPlaylistBoost && idx === 0 && !v.isPlaylist) continue;
+                        const key = v && (v.isPlaylist ? `pl:${v.playlistId}` : v.videoId);
+                        if (key && !seen.has(key)) {
+                            seen.add(key);
                             items.push(v);
+                            if (wantsPlaylistBoost && idx === 0 && items.length >= 8) break;
                             if (items.length >= 40) break;
                         }
                     }
-                    if (items.length >= 40) break;
-                }
+                });
 
-                return new Response(JSON.stringify({ query: q, page, items }), {
+                return new Response(JSON.stringify({ query: q, page, filter: filter || 'all', items }), {
                     status: 200,
                     headers: {
                         ...CORS_HEADERS,
                         'Cache-Control': 'public, max-age=300'
+                    }
+                });
+            }
+
+            if (url.pathname === '/related') {
+                const vid = (url.searchParams.get('v') || '').trim();
+                if (!vid) {
+                    return new Response(JSON.stringify({ error: 'Missing query parameter v' }), {
+                        status: 400,
+                        headers: CORS_HEADERS
+                    });
+                }
+                const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { headers: YT_HEADERS });
+                const html = await ytRes.text();
+                const items = extractRelatedFromWatchHtml(html, 20);
+                return new Response(JSON.stringify({ videoId: vid, items }), {
+                    status: 200,
+                    headers: {
+                        ...CORS_HEADERS,
+                        'Cache-Control': 'public, max-age=600'
+                    }
+                });
+            }
+
+            if (url.pathname === '/playlist') {
+                const listId = (url.searchParams.get('list') || '').trim();
+                const firstVid = (url.searchParams.get('v') || '').trim();
+                const afterVid = (url.searchParams.get('after') || '').trim();
+                const startIndex = Math.max(0, parseInt(url.searchParams.get('startIndex') || '0', 10) || 0);
+                const pageSize = 100;
+                if (!listId) {
+                    return new Response(JSON.stringify({ error: 'Missing query parameter list' }), {
+                        status: 400,
+                        headers: CORS_HEADERS
+                    });
+                }
+                const anchorVid = afterVid || firstVid;
+                let data = { title: '', totalVideos: 0, items: [] };
+                if (anchorVid) {
+                    const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(anchorVid)}&list=${encodeURIComponent(listId)}`, { headers: YT_HEADERS });
+                    const html = await ytRes.text();
+                    data = extractPlaylistItemsFromHtml(html, listId, 400);
+                }
+                if (!data.items.length) {
+                    const ytRes = await fetch(`https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`, { headers: YT_HEADERS });
+                    const html = await ytRes.text();
+                    data = extractPlaylistItemsFromHtml(html, listId, 400);
+                }
+                let slice = data.items;
+                if (afterVid) {
+                    const pos = slice.findIndex(x => x && x.videoId === afterVid);
+                    slice = pos >= 0 ? slice.slice(pos + 1) : [];
+                }
+                const pageItems = slice.slice(0, pageSize).map((item, idx) => ({
+                    ...item,
+                    index: startIndex + idx + 1
+                }));
+                const loadedCount = startIndex + pageItems.length;
+                const totalVideos = Math.max(data.totalVideos || 0, loadedCount);
+                const hasMore = pageItems.length > 0 && (slice.length > pageSize || loadedCount < totalVideos);
+                return new Response(JSON.stringify({
+                    playlistId: listId,
+                    title: data.title,
+                    totalVideos,
+                    hasMore,
+                    nextCursorVideoId: pageItems.length ? pageItems[pageItems.length - 1].videoId : '',
+                    items: pageItems
+                }), {
+                    status: 200,
+                    headers: {
+                        ...CORS_HEADERS,
+                        'Cache-Control': 'public, max-age=1800'
                     }
                 });
             }

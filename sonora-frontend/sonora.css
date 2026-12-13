@@ -4102,6 +4102,7 @@ body.eco-mode .player-pane {
         border: none !important;
         width: 100% !important;
         aspect-ratio: 16 / 9;
+        max-height: 225px;
     }
 
     .ytm-now-playing-bar {
@@ -5465,4 +5466,150 @@ body.eco-mode .player-pane {
 .ytm-nav-item.active .ytm-nav-icon svg {
     color: #ffffff;
     fill: rgba(255, 255, 255, 0.18);
+}
+
+/* ==========================================================================
+   MOBILE WATCH MODE: IMMERSIVE ENLARGED PLAYER (<= 900px)
+   Hides top header & sub-tabs when watching a video; tap Home to restore.
+   ========================================================================== */
+@media (max-width: 900px) {
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode .ytm-unified-header,
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode .ytm-top-tabs {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode .ytm-player-wrap {
+        background: #000000;
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode #ytm-player-slot .video-player-container {
+        aspect-ratio: auto !important;
+        height: 34vh !important;
+        min-height: 255px !important;
+        max-height: 340px !important;
+        width: 100% !important;
+        background: #000000;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode #ytm-player-slot .video-player-container iframe,
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode #ytm-player-slot #player-stage {
+        width: 100% !important;
+        height: 100% !important;
+    }
+}
+
+.ytm-upnext-hdr {
+    color: #f8fafc;
+}
+
+.yt-live-pl-badge {
+    background: rgba(109, 40, 217, 0.92) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(196, 181, 253, 0.45);
+    font-weight: 700;
+}
+
+.ytm-duration-badge {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    background: rgba(0, 0, 0, 0.84);
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+    z-index: 2;
+}
+
+.ytm-pl-index-badge {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    background: rgba(15, 15, 22, 0.88);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 5px;
+    z-index: 2;
+}
+
+.ytm-subs-select {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 0;
+}
+
+.ytm-subs-chip.active {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #0f0f14;
+}
+
+.ytm-subs-chip.active .ytm-subs-unfollow {
+    color: #334155;
+}
+
+/* Point 1: Search Filter Chips (All | Playlists | Videos | Latest) */
+.ytm-search-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.ytm-search-filters::-webkit-scrollbar {
+    display: none;
+}
+
+.ytm-search-filter-chip {
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+    border-radius: 999px;
+    padding: 5px 13px;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.ytm-search-filter-chip:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.ytm-search-filter-chip.active {
+    background: #ffffff;
+    color: #0f0f14;
+    border-color: #ffffff;
+    font-weight: 700;
+}
+
+/* ==========================================================================
+   APPLE iOS SAFARI HOME-SCREEN PWA SAFE-AREA TOP BAR FIX (Notch / Dynamic Island)
+   Ensures top bar (Home | Search | Premium) is NEVER hidden under iOS status bar.
+   ========================================================================== */
+@media (max-width: 900px) {
+    .sonora-header,
+    body.is-yt-mobile-ui .ytm-unified-header {
+        height: auto !important;
+        min-height: calc(48px + env(safe-area-inset-top, 0px)) !important;
+        padding-top: env(safe-area-inset-top, 0px) !important;
+        box-sizing: border-box !important;
+    }
+
+    .ytm-search-suggest {
+        top: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    }
 }
