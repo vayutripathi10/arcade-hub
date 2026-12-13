@@ -120,13 +120,16 @@
     }
     </script>
 
-    <!-- Google Fonts -->
+    <!-- Fast Preconnects for Mobile Data (Cloudflare API, YouTube Thumbnails, Fonts) -->
+    <link rel="preconnect" href="https://sonora-yt-search.vayutripathi.workers.dev" crossorigin>
+    <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap"></noscript>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=72">
+    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=77">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:site_name" content="Arcade Hub">
@@ -784,9 +787,9 @@
     </div>
 
     <!-- Scripts -->
-    <script src="shared/ambient-geo.js?v=3"></script>
+    <script src="shared/ambient-geo.js?v=4" defer></script>
     <script src="shared/device-experience.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=76"></script>
-    <script src="shared/pwa-setup.js?v=326"></script>
+    <script src="sonora-frontend/sonora.js?v=82" defer></script>
+    <script src="shared/pwa-setup.js?v=326" defer></script>
 </body>
 </html>

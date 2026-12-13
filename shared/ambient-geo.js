@@ -210,11 +210,8 @@
         if (promoSub && spotlight.subtitle) {
             promoSub.textContent = spotlight.subtitle;
         }
-        if (spotlight.libId) {
-            const targetUrl = `sonora?lib=${encodeURIComponent(spotlight.libId)}`;
-            if (promoMainLink) promoMainLink.href = targetUrl;
-            if (promoCta) promoCta.href = targetUrl;
-        }
+        if (promoMainLink) promoMainLink.href = '/sonora';
+        if (promoCta) promoCta.href = '/sonora';
     }
 
     window.ArcadeAmbient = {
