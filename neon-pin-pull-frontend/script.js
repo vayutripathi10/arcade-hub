@@ -210,7 +210,7 @@ const LEVELS = [
         id: 6,
         desc: "Level 6: Parallel Plungers",
         par: 4,
-        hints: ["pinA", "pinB", "pinC", "pinMain"],
+        hints: ["pinA", "pinC", "pinB", "pinMain"],
         walls: [
             { x1: 100, y1: 100, x2: 100, y2: 550 },
             { x1: 500, y1: 100, x2: 500, y2: 550 },
@@ -221,7 +221,7 @@ const LEVELS = [
         ],
         pins: [
             { id: "pinA", x: 100, y: 320, w: 130, direction: "left" },
-            { id: "pinB", x: 230, y: 320, w: 140, direction: "right" },
+            { id: "pinB", x: 230, y: 320, w: 140, direction: "right", blockedBy: ["pinC"] },
             { id: "pinC", x: 370, y: 320, w: 130, direction: "right" },
             { id: "pinMain", x: 100, y: 480, w: 400, direction: "left" }
         ],
@@ -270,8 +270,8 @@ const LEVELS = [
             { x1: 150, y1: 100, x2: 150, y2: 600 },
             { x1: 450, y1: 100, x2: 450, y2: 600 },
             { x1: 300, y1: 100, x2: 300, y2: 350 },
-            { x1: 150, y1: 600, x2: 240, y2: 680 },
-            { x1: 450, y1: 600, x2: 360, y2: 680 }
+            { x1: 150, y1: 600, x2: 190, y2: 680 },
+            { x1: 450, y1: 600, x2: 410, y2: 680 }
         ],
         pins: [
             { id: "pin1", x: 150, y: 280, w: 150, direction: "left" },
@@ -279,8 +279,8 @@ const LEVELS = [
             { id: "pin3", x: 150, y: 460, w: 300, direction: "left", blockedBy: ["pin2"] }
         ],
         buckets: [
-            { color: "pink", x: 220, w: 100 },
-            { color: "green", x: 380, w: 100 }
+            { color: "pink", x: 240, w: 120 },
+            { color: "green", x: 360, w: 120 }
         ],
         balls: [
             { color: "pink", x: 220, y: 160 },
@@ -382,7 +382,7 @@ const LEVELS = [
         par: 3,
         hints: ["p1", "p2", "p3"],
         gravityZones: [
-            { x: 100, y: 350, w: 400, h: 180, dx: 0, dy: -0.6 } // reverse gravity chamber
+            { x: 100, y: 330, w: 260, h: 190, dx: 0.45, dy: -0.42 } // angled anti-gravity updraft guiding balls rightwards
         ],
         walls: [
             { x1: 100, y1: 100, x2: 100, y2: 650 },
@@ -399,8 +399,8 @@ const LEVELS = [
             { color: "cyan", x: 300, w: 140 }
         ],
         balls: [
-            { color: "cyan", x: 290, y: 220 },
-            { color: "cyan", x: 310, y: 240 }
+            { color: "cyan", x: 190, y: 215 },
+            { color: "cyan", x: 225, y: 240 }
         ]
     },
     // --- GATE PINS (13 - 15) ---
@@ -439,8 +439,8 @@ const LEVELS = [
             { x1: 500, y1: 100, x2: 500, y2: 600 },
             { x1: 100, y1: 600, x2: 240, y2: 685 },
             { x1: 500, y1: 600, x2: 360, y2: 685 },
-            // Appears only after pin1 is pulled
-            { x1: 250, y1: 420, x2: 500, y2: 420, gatePinId: "pin1", reverseGate: true }
+            // Appears only after pin1 is pulled — angled ramp redirects balls toward center!
+            { x1: 270, y1: 460, x2: 500, y2: 370, gatePinId: "pin1", reverseGate: true }
         ],
         pins: [
             { id: "pin1", x: 100, y: 280, w: 200, direction: "left" },
@@ -540,6 +540,8 @@ const LEVELS = [
         walls: [
             { x1: 120, y1: 100, x2: 120, y2: 600 },
             { x1: 480, y1: 100, x2: 480, y2: 600 },
+            { x1: 120, y1: 260, x2: 265, y2: 365 },
+            { x1: 480, y1: 260, x2: 335, y2: 365 },
             { x1: 120, y1: 600, x2: 230, y2: 680 },
             { x1: 480, y1: 600, x2: 370, y2: 680 }
         ],
@@ -701,13 +703,15 @@ const LEVELS = [
         par: 3,
         hints: ["pinA", "pinB", "pinC"],
         splitters: [
-            { x: 300, y: 380, r: 28 }
+            { x: 225, y: 370, r: 22 },
+            { x: 375, y: 370, r: 22 }
         ],
         walls: [
             { x1: 150, y1: 100, x2: 150, y2: 600 },
             { x1: 450, y1: 100, x2: 450, y2: 600 },
-            { x1: 150, y1: 600, x2: 170, y2: 680 },
-            { x1: 450, y1: 600, x2: 430, y2: 680 }
+            { x1: 300, y1: 280, x2: 300, y2: 680 },
+            { x1: 150, y1: 600, x2: 175, y2: 680 },
+            { x1: 450, y1: 600, x2: 425, y2: 680 }
         ],
         pins: [
             { id: "pinA", x: 150, y: 250, w: 300, direction: "right" },
@@ -715,12 +719,12 @@ const LEVELS = [
             { id: "pinC", x: 300, y: 480, w: 150, direction: "right", blockedBy: ["pinA"] }
         ],
         buckets: [
-            { color: "yellow", x: 205, w: 90 },
-            { color: "cyan", x: 395, w: 90 }
+            { color: "yellow", x: 230, w: 130 },
+            { color: "cyan", x: 370, w: 130 }
         ],
         balls: [
-            { color: "yellow", x: 270, y: 160 },
-            { color: "cyan", x: 330, y: 160 }
+            { color: "yellow", x: 225, y: 160 },
+            { color: "cyan", x: 375, y: 160 }
         ]
     },
     {
@@ -759,22 +763,24 @@ const LEVELS = [
         hints: ["pL", "pR", "pGate", "pMain"],
         timerLimit: 40,
         splitters: [
-            { x: 300, y: 350, r: 24 }
+            { x: 210, y: 340, r: 20 },
+            { x: 390, y: 340, r: 20 }
         ],
         bouncers: [
-            { x1: 120, y1: 500, x2: 200, y2: 520 },
-            { x1: 480, y1: 500, x2: 400, y2: 520 }
+            { x1: 110, y1: 500, x2: 185, y2: 530 },
+            { x1: 490, y1: 500, x2: 415, y2: 530 }
         ],
         gravityZones: [
-            { x: 100, y: 200, w: 200, h: 120, dx: -0.3, dy: 0 }
+            { x: 100, y: 200, w: 200, h: 120, dx: -0.25, dy: 0 }
         ],
         walls: [
             { x1: 100, y1: 100, x2: 100, y2: 650 },
             { x1: 500, y1: 100, x2: 500, y2: 650 },
-            { x1: 100, y1: 650, x2: 240, y2: 710 },
-            { x1: 500, y1: 650, x2: 360, y2: 710 },
+            { x1: 300, y1: 280, x2: 300, y2: 680 },
+            { x1: 100, y1: 650, x2: 185, y2: 685 },
+            { x1: 500, y1: 650, x2: 415, y2: 685 },
             // gate activated wall:
-            { x1: 200, y1: 580, x2: 400, y2: 580, gatePinId: "pGate" }
+            { x1: 200, y1: 575, x2: 400, y2: 575, gatePinId: "pGate" }
         ],
         pins: [
             { id: "pL", x: 100, y: 220, w: 200, direction: "left" },
@@ -783,12 +789,12 @@ const LEVELS = [
             { id: "pMain", x: 100, y: 600, w: 400, direction: "left", blockedBy: ["pGate"] }
         ],
         buckets: [
-            { color: "cyan", x: 220, w: 90 },
-            { color: "pink", x: 380, w: 90 }
+            { color: "cyan", x: 230, w: 130 },
+            { color: "pink", x: 370, w: 130 }
         ],
         balls: [
-            { color: "cyan", x: 250, y: 150 },
-            { color: "pink", x: 350, y: 150 }
+            { color: "cyan", x: 210, y: 150 },
+            { color: "pink", x: 390, y: 150 }
         ]
     }
 ];
@@ -1955,7 +1961,7 @@ class PinPullGame {
             this.ctx.strokeStyle = 'rgba(0, 255, 255, 0.18)';
             this.ctx.setLineDash([4, 6]);
             this.ctx.lineWidth = 1.5;
-            let arrowStr = z.dy < 0 ? '▲' : z.dy > 0 ? '▼' : z.dx < 0 ? '◀' : '▶';
+            let arrowStr = (z.dy < 0 && z.dx > 0) ? '↗' : (z.dy < 0 && z.dx < 0) ? '↖' : z.dy < 0 ? '▲' : z.dy > 0 ? '▼' : z.dx < 0 ? '◀' : '▶';
             this.ctx.fillStyle = 'rgba(0, 255, 255, 0.35)';
             this.ctx.font = 'bold 16px Outfit';
             this.ctx.textAlign = 'center';
