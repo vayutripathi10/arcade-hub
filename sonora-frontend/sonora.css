@@ -4097,7 +4097,7 @@ body.eco-mode .player-pane {
         border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
 
-    #ytm-player-slot .video-player-container {
+    #ytm-player-slot .video-player-container:not(.is-fullscreen) {
         border-radius: 0 !important;
         border: none !important;
         width: 100% !important;
@@ -4484,7 +4484,7 @@ body.eco-mode .player-pane {
 
 .yt-live-grid-3 {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     width: 100%;
     padding: 4px 2px 14px 2px;
@@ -5483,7 +5483,7 @@ body.eco-mode .player-pane {
         padding-top: env(safe-area-inset-top, 0px);
     }
 
-    body.is-yt-mobile-ui .ytm-shell.is-watch-mode #ytm-player-slot .video-player-container {
+    body.is-yt-mobile-ui .ytm-shell.is-watch-mode #ytm-player-slot .video-player-container:not(.is-fullscreen) {
         aspect-ratio: auto !important;
         height: 34vh !important;
         min-height: 255px !important;
@@ -5558,12 +5558,17 @@ body.eco-mode .player-pane {
 
 /* Point 1: Search Filter Chips (All | Playlists | Videos | Latest) */
 .ytm-search-filters {
+    grid-column: 1 / -1;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px 4px;
+    padding: 8px 12px;
+    min-height: 46px;
+    flex-shrink: 0;
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
+    box-sizing: border-box;
 }
 
 .ytm-search-filters::-webkit-scrollbar {
@@ -5572,16 +5577,23 @@ body.eco-mode .player-pane {
 
 .ytm-search-filter-chip {
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    line-height: 1;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.14);
     color: #e2e8f0;
     border-radius: 999px;
-    padding: 5px 13px;
+    padding: 0 14px;
     font-family: inherit;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
+    box-sizing: border-box;
     transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
@@ -5611,5 +5623,986 @@ body.eco-mode .player-pane {
 
     .ytm-search-suggest {
         top: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    }
+
+    /* YouTube-App Full-Screen Scroll Hide/Show Effect (Top + Bottom Panels) */
+    body.is-yt-mobile-ui .ytm-unified-header,
+    body.is-yt-mobile-ui .ytm-top-tabs {
+        transition: max-height 0.22s ease, min-height 0.22s ease, padding 0.22s ease, opacity 0.18s ease;
+    }
+
+    body.is-yt-mobile-ui .ytm-bottom-nav {
+        transition: transform 0.22s ease, opacity 0.18s ease;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell {
+        transition: padding-bottom 0.22s ease;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-scroll-chrome-hidden .ytm-unified-header,
+    body.is-yt-mobile-ui .ytm-shell.is-scroll-chrome-hidden .ytm-top-tabs {
+        max-height: 0 !important;
+        min-height: 0 !important;
+        height: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        border-bottom-width: 0 !important;
+        opacity: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-scroll-chrome-hidden .ytm-bottom-nav {
+        transform: translateY(105%) !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-scroll-chrome-hidden {
+        padding-bottom: 0 !important;
+    }
+}
+
+/* ==========================================================================
+   YOUTUBE-STYLE FULL-DETAIL CARD + 2 BUTTONS & 3-DOTS POPUP MENU
+   ========================================================================== */
+.ytm-card-details {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 12px;
+}
+
+.ytm-card-details .ytm-card-title {
+    font-size: 0.94rem;
+    font-weight: 600;
+    line-height: 1.38;
+    color: #f8fafc;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.ytm-card-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ytm-card-author-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.ytm-card-channel-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.ytm-card-channel-name {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #a3a3ad;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ytm-card-stats {
+    font-size: 0.76rem;
+    color: #8e8e99;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ytm-card-actions-min {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.ytm-card-svg-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #d4d4dc;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ytm-card-svg-btn svg {
+    width: 19px;
+    height: 19px;
+    display: block;
+}
+
+.ytm-card-svg-btn:hover,
+.ytm-card-svg-btn:active {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.ytm-card-svg-btn.is-active-like {
+    color: #ff0033;
+}
+
+.ytm-card-svg-btn.is-active-save {
+    color: #a78bfa;
+}
+
+/* Centered Dark Rounded Popup Menu (Matching Screenshot) */
+.ytm-card-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.62);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: ytmMenuFadeIn 0.15s ease;
+}
+
+@keyframes ytmMenuFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.ytm-card-menu-popup {
+    width: min(300px, 84vw);
+    max-height: 82vh;
+    overflow-y: auto;
+    background: #212124;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    padding: 8px 0;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.78);
+    display: flex;
+    flex-direction: column;
+}
+
+.ytm-card-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 13px 20px;
+    background: transparent;
+    border: none;
+    color: #f4f4f6;
+    font-family: inherit;
+    font-size: 0.94rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.ytm-card-menu-item:hover,
+.ytm-card-menu-item:active {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.ytm-card-menu-icon {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #f4f4f6;
+    flex-shrink: 0;
+}
+
+.ytm-card-menu-icon svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.ytm-card-menu-label {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Unified YouTube-Style Monochrome SVG Icons across Cards, Strips & Audio Mode */
+.yt-icon-svg {
+    width: 16px;
+    height: 16px;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.yt-live-act-btn,
+.ytm-tr-act-btn,
+.ytm-side-act-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.yt-live-act-btn.is-active-like,
+.ytm-tr-act-btn.is-active-like,
+.ytm-side-act-btn.is-active-like,
+.track-btn.fav.active {
+    color: #ff0033 !important;
+}
+
+.yt-live-act-btn.is-active-save,
+.ytm-tr-act-btn.is-active-save {
+    color: #a78bfa !important;
+}
+
+/* Unavailable Video Overlay (No auto-skip to next / library track) */
+.player-unavailable-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 45;
+    background: rgba(10, 10, 14, 0.94);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 20px;
+    text-align: center;
+    color: #f8fafc;
+}
+
+.player-unavail-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #f87171;
+    margin-bottom: 2px;
+}
+
+.player-unavail-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.player-unavail-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.player-unavail-sub {
+    font-size: 0.8rem;
+    color: #94a3b8;
+}
+
+/* Toast Undo Action Button */
+.sonora-toast.has-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+}
+
+.sonora-toast-action {
+    background: transparent;
+    border: none;
+    color: #38bdf8;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+.sonora-toast-action:hover {
+    color: #7dd3fc;
+}
+
+/* Blocked & Hidden Manager inside More Tab */
+.ytm-blocked-section {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ytm-blocked-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #f8fafc;
+}
+
+.ytm-blocked-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    font-size: 0.84rem;
+    color: #e2e8f0;
+}
+
+.ytm-blocked-undo-btn {
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #7dd3fc;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+/* Monochrome Transparent SVG Icons inside More Menu */
+.ytm-more-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #e4e4ec;
+}
+
+.ytm-more-icon svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+/* ==========================================================================
+   TRUE FULLSCREEN FIT ON MOBILE & DESKTOP (Overrides Watch Mode 34vh clamp)
+   ========================================================================== */
+body.sonora-fs-active .ytm-bottom-nav,
+body.sonora-fs-active .ytm-unified-header,
+body.sonora-fs-active .ytm-top-tabs {
+    display: none !important;
+}
+
+body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen,
+body.is-yt-mobile-ui #ytm-player-slot .video-player-container:fullscreen,
+body.is-yt-mobile-ui #ytm-player-slot .video-player-container:-webkit-full-screen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-width: 100vw !important;
+    max-width: 100vw !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    aspect-ratio: auto !important;
+    z-index: 99999 !important;
+    background: #000000 !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen #player-stage,
+body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen iframe {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    max-height: 100% !important;
+}
+
+@media (max-width: 900px) {
+    .video-player-container.is-fullscreen .fs-overlay-bar {
+        display: flex !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        z-index: 10 !important;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px 14px !important;
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), transparent) !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Keep mobile player bar ultra-compact (no desktop title/channel/info card) */
+    .ytm-np-avatar,
+    .ytm-np-channel-text,
+    .ytm-np-info-card {
+        display: none !important;
+    }
+
+    .ytm-np-controls-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+    }
+
+    .ytm-np-channel-group {
+        display: contents;
+    }
+}
+
+/* ==========================================================================
+   YOUTUBE DESKTOP WATCH UI IN DARK THEME (>= 901px)
+   Matches reference: Large 16:9 rounded player + bold title + channel/actions
+   row + info card on the left, sleek 400px horizontal Up Next list on right.
+   ========================================================================== */
+@media (min-width: 901px) {
+    /* Wide 2-column cinema watch layout (collapses left nav sidebar in Watch Mode) */
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-watch-mode {
+        grid-template-columns: minmax(0, 1fr) 402px !important;
+        grid-template-rows: 56px auto minmax(0, 1fr) !important;
+        grid-template-areas:
+            "hdr hdr"
+            "tabs tabs"
+            "player main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-watch-mode .ytm-bottom-nav {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-player-wrap {
+        padding: 18px 16px 28px 24px;
+        background: #0f0f0f;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player #ytm-player-slot .video-player-container:not(.is-fullscreen) {
+        border-radius: 14px !important;
+        overflow: hidden;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Below-Player Title, Channel + Follow + Pill Action Bar, and Dark Info Card */
+    body.is-yt-mobile-ui .ytm-now-playing-bar {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+        padding: 14px 2px 4px !important;
+        background: transparent !important;
+        border-bottom: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-meta {
+        display: block !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-title {
+        font-size: 1.22rem !important;
+        font-weight: 800 !important;
+        line-height: 1.32 !important;
+        color: #f8fafc !important;
+        letter-spacing: -0.01em;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-controls-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-channel-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #6d28d9, #a855f7);
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-channel-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-sub {
+        font-size: 0.94rem !important;
+        font-weight: 700 !important;
+        color: #f8fafc !important;
+        margin: 0 !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 220px;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-channel-tag {
+        font-size: 0.74rem;
+        color: #94a3b8;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-follow-btn {
+        height: 36px !important;
+        padding: 0 16px !important;
+        font-size: 0.84rem !important;
+        font-weight: 700 !important;
+        border-radius: 999px !important;
+        background: #ffffff !important;
+        color: #0f0f12 !important;
+        margin-left: 6px;
+        cursor: pointer;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-follow-btn.is-following {
+        background: rgba(255, 255, 255, 0.14) !important;
+        color: #f8fafc !important;
+        border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-btn {
+        width: 38px !important;
+        height: 38px !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.1) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        color: #f1f5f9 !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-btn:hover {
+        background: rgba(255, 255, 255, 0.18) !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-btn.is-liked {
+        color: #ff0033 !important;
+        background: rgba(255, 0, 51, 0.16) !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-btn.is-saved {
+        color: #c4b5fd !important;
+        background: rgba(124, 58, 237, 0.22) !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-info-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    body.is-yt-mobile-ui .ytm-np-info-stats {
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #f1f5f9;
+    }
+
+    body.is-yt-mobile-ui .ytm-np-info-desc {
+        font-size: 0.8rem;
+        color: #94a3b8;
+        line-height: 1.45;
+    }
+
+    /* Right Sidebar Up Next Cards (Exact Compact YouTube Desktop Style) */
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-feed {
+        padding: 18px 20px 28px 8px !important;
+        gap: 10px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-video-card {
+        flex-direction: row !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+        padding: 4px;
+        border-radius: 10px;
+        transition: background 0.15s ease;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-video-card:hover {
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-thumb-box {
+        width: 168px !important;
+        min-width: 168px !important;
+        height: 94px !important;
+        border-radius: 9px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-details {
+        flex: 1;
+        min-width: 0;
+        padding: 2px 2px 2px 0 !important;
+        gap: 4px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-details .ytm-card-title {
+        font-size: 0.86rem !important;
+        line-height: 1.32 !important;
+        -webkit-line-clamp: 2 !important;
+        line-clamp: 2 !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-footer-row {
+        align-items: flex-start !important;
+        gap: 4px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-channel-name {
+        font-size: 0.76rem !important;
+        color: #aaaaaa !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-stats {
+        font-size: 0.73rem !important;
+        color: #8e8e99 !important;
+    }
+
+    /* Clean right sidebar: keep only subtle 3-dots menu button (hide Like/Save buttons in compact sidebar) */
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-actions-min .ytm-act-like,
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-actions-min .ytm-act-save {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player .ytm-card-svg-btn.ytm-act-more {
+        width: 28px;
+        height: 28px;
+        color: #94a3b8;
+    }
+
+    /* Desktop Hamburger Sidebar Toggle Button (like YouTube Desktop) */
+    .ytm-sidebar-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: #f1f5f9;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 0.15s ease;
+    }
+
+    .ytm-sidebar-toggle-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    /* Slide-over Left Sidebar Drawer when toggled in Desktop Watch Mode */
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-watch-mode.is-sidebar-drawer-open .ytm-bottom-nav {
+        display: flex !important;
+        position: fixed !important;
+        top: 56px !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: 220px !important;
+        z-index: 95 !important;
+        background: #0f0f0f !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.72) !important;
+    }
+
+    /* Allow collapsing sidebar on Browse view too when user clicks ☰ */
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) {
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-areas:
+            "hdr"
+            "tabs"
+            "chips"
+            "main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-sidebar-collapsed:not(.is-watch-mode) {
+        grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr) !important;
+        grid-template-areas:
+            "hdr hdr"
+            "tabs tabs"
+            "chips chips"
+            "player main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav {
+        display: none !important;
+    }
+}
+
+@media (max-width: 900px) {
+    .ytm-sidebar-toggle-btn,
+    .ytm-desk-only-nav {
+        display: none !important;
+    }
+}
+
+/* ==========================================================================
+   YOUTUBE DESKTOP HOME & SIDEBAR PARITY (>= 901px ONLY — Mobile Untouched)
+   - Full-width 3-column Home grid (no sticky left player until user watches!)
+   - All More options shifted into YouTube-style left sidebar (220px <-> 72px mini)
+   - Zero 2684px horizontal overflow; clean borderless YouTube Dark cards
+   ========================================================================== */
+@media (min-width: 901px) {
+    /* Hide Arcade Hub footer when Sonora Desktop shell is active (full 100vh viewport) */
+    body.is-yt-mobile-ui .sonora-footer {
+        display: none !important;
+    }
+
+    /* Default Desktop Browse/Home: FULL-WIDTH feed (player hidden until Watch Mode!) */
+    body.is-yt-mobile-ui .ytm-shell.has-active-player:not(.is-watch-mode) {
+        grid-template-columns: 224px minmax(0, 1fr) !important;
+        grid-template-rows: 56px auto auto minmax(0, 1fr) !important;
+        grid-template-areas:
+            "hdr hdr"
+            "side tabs"
+            "side chips"
+            "side main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-active-player:not(.is-watch-mode) .ytm-player-wrap {
+        display: none !important;
+    }
+
+    /* Collapsing ☰ on Browse view turns sidebar into YouTube's 72px Mini-Guide! */
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode),
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-sidebar-collapsed:not(.is-watch-mode) {
+        grid-template-columns: 72px minmax(0, 1fr) !important;
+        grid-template-areas:
+            "hdr hdr"
+            "side tabs"
+            "side chips"
+            "side main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav {
+        display: flex !important;
+        padding: 10px 4px !important;
+        align-items: center;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-side-divider,
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-side-sec-label,
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="blocked"],
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="privacy"],
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="audio-mode"],
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="queue"],
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="library-drawer"] {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-item {
+        flex-direction: column !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        padding: 12px 4px !important;
+        width: 64px !important;
+        text-align: center;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-sidebar-collapsed:not(.is-watch-mode) .ytm-bottom-nav .ytm-nav-label {
+        font-size: 0.62rem !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 60px;
+    }
+
+    /* YouTube Desktop Left Sidebar Styling */
+    body.is-yt-mobile-ui .ytm-bottom-nav {
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        padding: 10px 10px 20px !important;
+        gap: 2px !important;
+        background: #0f0f0f !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-bottom-nav .ytm-nav-item {
+        border-radius: 10px !important;
+        padding: 9px 12px !important;
+        gap: 14px !important;
+        font-size: 0.86rem !important;
+        font-weight: 500 !important;
+        color: #f1f1f1 !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-bottom-nav .ytm-nav-item:hover {
+        background: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-bottom-nav .ytm-nav-item.active {
+        background: rgba(255, 255, 255, 0.14) !important;
+        font-weight: 700 !important;
+    }
+
+    .ytm-side-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 10px 6px;
+        flex-shrink: 0;
+    }
+
+    .ytm-side-sec-label {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #aaaaaa;
+        padding: 4px 12px 6px;
+        letter-spacing: 0.02em;
+    }
+
+    /* Desktop Top Category Pills Bar: Hide "More" tab (moved to Left Sidebar!) */
+    body.is-yt-mobile-ui .ytm-top-tabs {
+        padding: 10px 24px !important;
+        gap: 10px !important;
+        border-bottom: none !important;
+        background: #0f0f0f !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-top-tab[data-ytm-tab="more"],
+    body.is-yt-mobile-ui .ytm-top-tab[data-ytm-tab="privacy"] {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-top-tab {
+        background: #272727 !important;
+        color: #f1f1f1 !important;
+        border-radius: 8px !important;
+        padding: 6px 14px !important;
+        font-size: 0.84rem !important;
+        font-weight: 600 !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-top-tab:hover {
+        background: #3f3f3f !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-top-tab.active {
+        background: #ffffff !important;
+        color: #0f0f0f !important;
+        font-weight: 700 !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-top-tab.active::after {
+        display: none !important;
+    }
+
+    /* YouTube Dark Search Bar on Desktop */
+    body.is-yt-mobile-ui .ytm-unified-header .header-search-wrap {
+        background: #121212 !important;
+        border: 1px solid #303030 !important;
+        max-width: 560px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-unified-header .search-submit-btn {
+        background: #222222 !important;
+        border-left: 1px solid #303030 !important;
+        color: #f1f1f1 !important;
+    }
+
+    /* Full-Width 3-Column YouTube Desktop Home Grid (Zero Horizontal Overflow!) */
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed {
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
+        gap: 20px 16px !important;
+        padding: 12px 24px 36px !important;
+        min-width: 0 !important;
+        overflow-x: hidden !important;
+    }
+
+    /* Full-span sections (Continue Watching, For You, Trending, Headers, Blocked/Privacy) */
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > section,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > .ytm-feed-cat-header,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > .ytm-subs-bar,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > .ytm-load-more-wrap,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > .ytm-queue-clear-bar,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > .ytm-blocked-section,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-feed > .ytm-search-filters {
+        grid-column: 1 / -1 !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    /* Clean Borderless YouTube Desktop Grid Card Anatomy (Browse Mode) */
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-video-card {
+        flex-direction: column !important;
+        gap: 0 !important;
+        background: transparent !important;
+        border: none !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-thumb-box {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: auto !important;
+        aspect-ratio: 16 / 9 !important;
+        border-radius: 12px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-avatar {
+        display: inline-flex !important;
+        width: 36px !important;
+        height: 36px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-card-details {
+        padding: 10px 2px 4px !important;
+        gap: 6px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-card-details .ytm-card-title {
+        font-size: 0.94rem !important;
+        line-height: 1.35 !important;
+        -webkit-line-clamp: 2 !important;
+        line-clamp: 2 !important;
+    }
+
+    /* Clean YouTube Desktop Home cards: keep only 3-dots menu (hide inline Like/Save) */
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-card-actions-min .ytm-act-like,
+    body.is-yt-mobile-ui .ytm-shell:not(.is-watch-mode) .ytm-card-actions-min .ytm-act-save {
+        display: none !important;
     }
 }

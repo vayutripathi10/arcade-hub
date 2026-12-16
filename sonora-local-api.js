@@ -17,12 +17,21 @@ function extractLockupItem(lvm) {
     const title = (meta && meta.title && meta.title.content) || '';
     const rows = (meta && meta.metadata && meta.metadata.contentMetadataViewModel && meta.metadata.contentMetadataViewModel.metadataRows) || [];
     let channel = '';
-    for (const r of rows) {
-        if (r && Array.isArray(r.metadataParts) && r.metadataParts[0] && r.metadataParts[0].text && r.metadataParts[0].text.content) {
-            channel = r.metadataParts[0].text.content;
-            break;
+    let views = '';
+    let published = '';
+    rows.forEach((r, rIdx) => {
+        if (!r || !Array.isArray(r.metadataParts)) return;
+        const parts = r.metadataParts.map(p => p && p.text && p.text.content ? String(p.text.content).trim() : '').filter(Boolean);
+        if (!parts.length) return;
+        if (rIdx === 0 && !channel) {
+            channel = parts[0];
+        } else if (!isPlaylist && !views) {
+            for (const pt of parts) {
+                if (/view|watching/i.test(pt)) views = pt;
+                else if (/ago|streamed/i.test(pt)) published = pt;
+            }
         }
-    }
+    });
     const watchCmd = lvm.rendererContext && lvm.rendererContext.commandContext && lvm.rendererContext.commandContext.onTap && lvm.rendererContext.commandContext.onTap.innertubeCommand && lvm.rendererContext.commandContext.onTap.innertubeCommand.watchEndpoint;
 
     // Extract badge text (duration for video, lesson/video count for playlist)
@@ -64,6 +73,8 @@ function extractLockupItem(lvm) {
         videoId,
         title: title || `YouTube Video (${videoId})`,
         channel: channel || 'YouTube',
+        views,
+        published,
         duration: badgeText || '',
         thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
     };
@@ -87,6 +98,8 @@ function extractVideosFromHtml(html, limit = 15, includePlaylists = false) {
                     videoId: v.videoId,
                     title: (v.title && v.title.runs ? v.title.runs.map(r => r.text).join('') : '') || `YouTube Video (${v.videoId})`,
                     channel: (v.ownerText && v.ownerText.runs && v.ownerText.runs[0] ? v.ownerText.runs[0].text : '') || 'YouTube',
+                    views: (v.shortViewCountText && v.shortViewCountText.simpleText) || (v.viewCountText && v.viewCountText.simpleText) || '',
+                    published: (v.publishedTimeText && v.publishedTimeText.simpleText) || '',
                     duration: (v.lengthText && v.lengthText.simpleText) || '',
                     thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
                 });
@@ -157,6 +170,8 @@ function extractRelatedFromWatchHtml(html, limit = 20) {
                     videoId: v.videoId,
                     title: (v.title && (v.title.simpleText || (v.title.runs && v.title.runs.map(r => r.text).join('')))) || `YouTube Video (${v.videoId})`,
                     channel: (v.longBylineText && v.longBylineText.runs && v.longBylineText.runs[0] ? v.longBylineText.runs[0].text : '') || 'YouTube',
+                    views: (v.shortViewCountText && v.shortViewCountText.simpleText) || (v.viewCountText && v.viewCountText.simpleText) || '',
+                    published: (v.publishedTimeText && v.publishedTimeText.simpleText) || '',
                     duration: (v.lengthText && v.lengthText.simpleText) || '',
                     thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
                 });
@@ -410,9 +425,9 @@ const server = http.createServer(async (req, res) => {
 
         if (reqUrl.pathname === '/related') {
             const vid = (reqUrl.searchParams.get('v') || '').trim();
-            if (!vid) {
+            if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) {
                 res.writeHead(400);
-                res.end(JSON.stringify({ error: 'Missing query parameter v' }));
+                res.end(JSON.stringify({ error: 'Invalid or missing video id v' }));
                 return;
             }
             const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { headers: HEADERS });
@@ -425,13 +440,15 @@ const server = http.createServer(async (req, res) => {
 
         if (reqUrl.pathname === '/playlist') {
             const listId = (reqUrl.searchParams.get('list') || '').trim();
-            const firstVid = (reqUrl.searchParams.get('v') || '').trim();
-            const afterVid = (reqUrl.searchParams.get('after') || '').trim();
+            const rawFirst = (reqUrl.searchParams.get('v') || '').trim();
+            const rawAfter = (reqUrl.searchParams.get('after') || '').trim();
+            const firstVid = /^[a-zA-Z0-9_-]{11}$/.test(rawFirst) ? rawFirst : '';
+            const afterVid = /^[a-zA-Z0-9_-]{11}$/.test(rawAfter) ? rawAfter : '';
             const startIndex = Math.max(0, parseInt(reqUrl.searchParams.get('startIndex') || '0', 10) || 0);
             const pageSize = 100;
-            if (!listId) {
+            if (!/^[a-zA-Z0-9_-]{10,64}$/.test(listId)) {
                 res.writeHead(400);
-                res.end(JSON.stringify({ error: 'Missing query parameter list' }));
+                res.end(JSON.stringify({ error: 'Invalid or missing playlist id list' }));
                 return;
             }
             const anchorVid = afterVid || firstVid;
