@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-cache-v421';
+const CACHE_NAME = 'arcade-hub-cache-v434';
 const CORE_ASSETS = [
     'index.html',
     'hub-style.css',
@@ -334,10 +334,10 @@ self.addEventListener('fetch', (e) => {
             headers.set(
                 'content-security-policy',
                 csp
-                    .replace(/frame-src\s+([^;]+)/i, "frame-src $1 https://www.youtube.com https://*.youtube.com https://www.youtube-nocookie.com https://*.youtube-nocookie.com https://www.yout-ube.com https://*.yout-ube.com")
+                    .replace(/frame-src\s+([^;]+)/i, "frame-src $1 https://www.youtube.com https://*.youtube.com https://www.youtube-nocookie.com https://*.youtube-nocookie.com")
                     .replace(/img-src\s+([^;]+)/i, "img-src $1 https://i.ytimg.com https://*.ytimg.com https://img.youtube.com https://*.youtube.com https://*.ggpht.com https://*.googleusercontent.com")
-                    .replace(/connect-src\s+([^;]+)/i, "connect-src $1 https://noembed.com https://www.youtube.com https://*.youtube.com https://*.youtube-nocookie.com https://*.yout-ube.com")
-                    .replace(/child-src\s+([^;]+)/i, "child-src $1 https://www.youtube.com https://*.youtube.com https://www.youtube-nocookie.com https://*.youtube-nocookie.com https://www.yout-ube.com https://*.yout-ube.com")
+                    .replace(/connect-src\s+([^;]+)/i, "connect-src $1 https://noembed.com https://www.youtube.com https://*.youtube.com https://*.youtube-nocookie.com")
+                    .replace(/child-src\s+([^;]+)/i, "child-src $1 https://www.youtube.com https://*.youtube.com https://www.youtube-nocookie.com https://*.youtube-nocookie.com")
             );
             return new Response(res.body, {
                 status: res.status,

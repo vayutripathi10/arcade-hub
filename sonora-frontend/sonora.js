@@ -836,14 +836,64 @@
             .replace(/'/g, '&#39;');
     }
 
-    function showToast(msg) {
+    // Unified YouTube-style SVG Icons used across the ENTIRE Sonora App
+    const YT_ICONS = {
+        like: (filled = false) => `<svg class="yt-icon-svg" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`,
+        watchLater: (filled = false) => `<svg class="yt-icon-svg" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14" stroke="${filled ? '#0f0f14' : 'currentColor'}"/></svg>`,
+        queue: () => `<svg class="yt-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+        share: () => `<svg class="yt-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>`
+    };
+
+    function showToast(msg, options = null) {
         if (!DOM.toast) return;
-        DOM.toast.textContent = msg;
-        DOM.toast.classList.add('show');
         clearTimeout(DOM.toast._timer);
+        DOM.toast.innerHTML = '';
+        const textSpan = document.createElement('span');
+        textSpan.textContent = msg;
+        DOM.toast.appendChild(textSpan);
+        const hasAction = Boolean(options && options.actionLabel && typeof options.onAction === 'function');
+        DOM.toast.classList.toggle('has-action', hasAction);
+        if (hasAction) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sonora-toast-action';
+            btn.textContent = options.actionLabel;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                DOM.toast.classList.remove('show', 'has-action');
+                clearTimeout(DOM.toast._timer);
+                options.onAction();
+            });
+            DOM.toast.appendChild(btn);
+        }
+        DOM.toast.classList.add('show');
+        const duration = (options && options.duration) ? options.duration : (hasAction ? 5500 : 3200);
         DOM.toast._timer = setTimeout(() => {
-            DOM.toast.classList.remove('show');
-        }, 3200);
+            DOM.toast.classList.remove('show', 'has-action');
+        }, duration);
+    }
+
+    function clearPlayerUnavailableOverlay() {
+        const existing = document.getElementById('player-unavailable-overlay');
+        if (existing) existing.remove();
+    }
+
+    function showPlayerUnavailableOverlay(titleText = 'This video is unavailable', subText = 'Try another video') {
+        clearPlayerUnavailableOverlay();
+        const host = DOM.playerContainer || DOM.playerStage;
+        if (!host) return;
+        const ov = document.createElement('div');
+        ov.id = 'player-unavailable-overlay';
+        ov.className = 'player-unavailable-overlay';
+        ov.setAttribute('role', 'alert');
+        ov.innerHTML = `
+            <span class="player-unavail-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </span>
+            <div class="player-unavail-title">${escapeHtml(titleText)}</div>
+            <div class="player-unavail-sub">${escapeHtml(subText)}</div>
+        `;
+        host.appendChild(ov);
     }
 
     let cachedSilentAudioUrl = null;
@@ -1250,6 +1300,7 @@
         }
 
         // Render iframe into stage (sandboxed to prevent opening external tabs or leaving Sonora)
+        clearPlayerUnavailableOverlay();
         const src = getPlayerSrc(STATE.mode, track.videoId);
         const stage = DOM.playerStage || DOM.playerContainer;
         stage.innerHTML = `
@@ -1272,6 +1323,7 @@
 
         const mountedIframe = document.getElementById('sonora-active-iframe');
         if (mountedIframe) {
+            const targetOrigin = STATE.mode === 'official' ? 'https://www.youtube.com' : 'https://www.youtube-nocookie.com';
             const registerTelemetry = () => {
                 try {
                     if (mountedIframe.contentWindow) {
@@ -1279,7 +1331,7 @@
                             event: 'listening',
                             id: 1,
                             channel: 'widget'
-                        }), '*');
+                        }), targetOrigin);
                         sendIframeCommand('addEventListener', ['onStateChange']);
                         sendIframeCommand('addEventListener', ['onError']);
                         sendIframeCommand('setPlaybackQuality', [STATE.experienceMode === 'audio' ? 'small' : 'hd720']);
@@ -1948,14 +2000,14 @@
                 <span class="track-sub">${isPlaying ? '▶ Now Playing' : 'Tap to play'}</span>
             </div>
             <div class="track-btn-group">
-                <button class="track-btn fav ${isFav ? 'active' : ''}" title="${isFav ? 'Remove Favorite' : 'Add Favorite'}">
-                    ${isFav ? '❤️' : '🤍'}
+                <button class="track-btn fav ${isFav ? 'active' : ''}" title="${isFav ? 'Unlike' : 'Like'}">
+                    ${YT_ICONS.like(isFav)}
                 </button>
-                <button class="track-btn playlist-add" title="Add to Custom Playlist">
-                    📁
+                <button class="track-btn playlist-add" title="Save to Playlist">
+                    ${YT_ICONS.watchLater(false)}
                 </button>
                 <button class="track-btn queue-add" title="Add to Queue">
-                    ➕
+                    ${YT_ICONS.queue()}
                 </button>
                 ${options.canDelete ? `<button class="track-btn delete-btn" title="Delete">🗑️</button>` : ''}
             </div>
@@ -2147,9 +2199,9 @@
                     <div class="yt-live-channel">${escapeHtml(track.channel)}${isPl ? ' · Full Playlist' : ''}</div>
                 </div>
                 <div class="yt-live-actions">
-                    <button type="button" class="yt-live-act-btn yt-live-like" title="Like / Favorite">${isFav ? '❤️' : '🤍'}</button>
-                    <button type="button" class="yt-live-act-btn yt-live-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
-                    <button type="button" class="yt-live-act-btn yt-live-queue" title="Add to Queue">➕</button>
+                    <button type="button" class="yt-live-act-btn yt-live-like${isFav ? ' is-active-like' : ''}" title="${isFav ? 'Unlike' : 'Like'}">${YT_ICONS.like(isFav)}</button>
+                    <button type="button" class="yt-live-act-btn yt-live-save${isSaved ? ' is-active-save' : ''}" title="${isSaved ? 'Saved in Watch Later' : 'Save to Watch Later'}">${YT_ICONS.watchLater(isSaved)}</button>
+                    <button type="button" class="yt-live-act-btn yt-live-queue" title="Add to Queue">${YT_ICONS.queue()}</button>
                 </div>
             `;
             attachThumbnailFallback(card.querySelector('img'), track.videoId);
@@ -2660,11 +2712,12 @@
         }
 
         DOM.suggestedList.innerHTML = tracks.map(t => {
-            const thumb = getPrimaryThumbnail(t);
+            const thumb = escapeHtml(getPrimaryThumbnail(t));
+            const safeVid = escapeHtml(t.videoId || '');
             const title = escapeHtml(t.title || 'Music Track');
             const source = escapeHtml(t.sourceLabel || 'Sonora');
             return `
-                <div class="suggested-item" data-video-id="${t.videoId}" title="${title}">
+                <div class="suggested-item" data-video-id="${safeVid}" title="${title}">
                     <div class="suggested-thumb-wrap">
                         <img src="${thumb}" alt="${title}" class="suggested-thumb" loading="lazy" onerror="this.src='favicon.png'">
                         <div class="suggested-play-overlay">▶</div>
@@ -2892,9 +2945,12 @@
             }
         }, 500);
 
-        // Listen for YouTube IFrame Player API postMessage state changes (auto-advance queue on video end)
+        // Listen for YouTube IFrame Player API postMessage state changes (strict exact-origin & source validation)
+        const ALLOWED_YT_ORIGINS = new Set(['https://www.youtube-nocookie.com', 'https://www.youtube.com']);
         window.addEventListener('message', (event) => {
-            if (!event.origin || !event.origin.includes('youtube')) return;
+            if (!event.origin || !ALLOWED_YT_ORIGINS.has(event.origin)) return;
+            const activeFrame = document.getElementById('sonora-active-iframe');
+            if (!activeFrame || event.source !== activeFrame.contentWindow) return;
             try {
                 const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
                 if (!data) return;
@@ -2955,11 +3011,14 @@
                         } catch {}
                     }
                 } else if (data.event === 'onError') {
-                    const failedId = STATE.activeVideoId;
-                    if (failedId) {
-                        purgeUnavailableVideo(failedId, '⚠️ Track unavailable on YouTube — removed & skipping to next song');
-                        setTimeout(() => playNext(), 350);
+                    // Do NOT auto-play next video or library track when a video is unavailable/unsupported.
+                    STATE.isPlaying = false;
+                    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+                    if (STATE.bgAudio && !STATE.bgAudio.paused) {
+                        try { STATE.bgAudio.pause(); } catch {}
                     }
+                    showPlayerUnavailableOverlay('This video is unavailable', 'Try another video');
+                    showToast('This video is unavailable — try another video');
                 } else if (data.event === 'onStateChange') {
                     if (data.info === 1) {
                         STATE.isPlaying = true;
@@ -3665,23 +3724,23 @@
             return false;
         };
 
-        const shareActiveTrack = async () => {
-            const track = STATE.activeTrack;
+        const shareSonoraTrack = async (targetTrack) => {
+            const track = targetTrack || STATE.activeTrack;
             const vid = (track && track.videoId) || STATE.activeVideoId;
             if (!vid) {
-                showToast('Play a song first to share its link 🎵');
+                showToast('Play a video first to share its link');
                 return;
             }
             const basePath = window.location.pathname.endsWith('sonora.html') ? '/sonora.html' : '/sonora';
             const shareUrl = `${window.location.origin}${basePath}?v=${encodeURIComponent(vid)}`;
-            const title = (track && track.title) ? track.title : 'Sonora Track';
-            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            const title = (track && track.title) ? track.title : 'Sonora Video';
+            const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 900;
 
             if (isMobile && navigator.share) {
                 try {
                     await navigator.share({
                         title: `${title} — Sonora`,
-                        text: `Listen to "${title}" ad-free on Sonora 🎧`,
+                        text: `Watch "${title}" ad-free on Sonora`,
                         url: shareUrl
                     });
                     return;
@@ -3692,11 +3751,13 @@
 
             const copied = await copyTextFallback(shareUrl);
             if (copied) {
-                showToast(`Song link copied! 🔗`);
+                showToast('Sonora link copied to clipboard!');
             } else {
-                window.prompt('Copy Sonora song link:', shareUrl);
+                window.prompt('Copy Sonora link:', shareUrl);
             }
         };
+
+        const shareActiveTrack = () => shareSonoraTrack(STATE.activeTrack);
         if (DOM.shareTrackBtn) DOM.shareTrackBtn.addEventListener('click', shareActiveTrack);
         if (DOM.audioShareBtn) DOM.audioShareBtn.addEventListener('click', shareActiveTrack);
 
@@ -3966,13 +4027,26 @@
                 }
             };
 
+            const unhideVideoId = (videoId) => {
+                if (!videoId) return;
+                const set = getHiddenVideos();
+                set.delete(videoId);
+                try { localStorage.setItem(YTM_HIDDEN_KEY, JSON.stringify(Array.from(set))); } catch {}
+                showToast('Video restored to feed');
+                renderYtmView();
+            };
+
             const hideVideoId = (videoId) => {
                 if (!videoId) return;
                 const set = getHiddenVideos();
                 set.add(videoId);
                 const trimmed = Array.from(set).slice(-200);
                 try { localStorage.setItem(YTM_HIDDEN_KEY, JSON.stringify(trimmed)); } catch {}
-                showToast('Hidden from feed');
+                showToast('Video hidden from feed', {
+                    actionLabel: 'Undo',
+                    onAction: () => unhideVideoId(videoId),
+                    duration: 5500
+                });
                 renderYtmView();
             };
 
@@ -4172,7 +4246,26 @@
                 ytmActivePlaylist.items = [];
                 ytmActivePlaylist.loading = false;
                 shell.classList.remove('is-watch-mode');
+                shell.classList.remove('is-sidebar-drawer-open');
             };
+
+            const sidebarToggleBtn = document.getElementById('ytm-sidebar-toggle-btn');
+            if (sidebarToggleBtn) {
+                sidebarToggleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (shell.classList.contains('is-watch-mode')) {
+                        shell.classList.toggle('is-sidebar-drawer-open');
+                    } else {
+                        shell.classList.toggle('is-sidebar-collapsed');
+                    }
+                });
+            }
+
+            document.addEventListener('click', (e) => {
+                if (!shell.classList.contains('is-sidebar-drawer-open')) return;
+                if (e.target.closest('#ytm-bottom-nav') || e.target.closest('#ytm-sidebar-toggle-btn')) return;
+                shell.classList.remove('is-sidebar-drawer-open');
+            });
 
             const selectAndPlayInYtm = (track, fromSearch = false) => {
                 if (!track || !track.videoId) return;
@@ -4408,9 +4501,9 @@
                                 <div class="ytm-trending-sub">${escapeHtml(track.channel)}</div>
                             </div>
                             <div class="ytm-trending-actions">
-                                <button type="button" class="ytm-tr-act-btn ytm-tr-like" title="Like / Favorite">${isFav ? '❤️' : '🤍'}</button>
-                                <button type="button" class="ytm-tr-act-btn ytm-tr-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
-                                <button type="button" class="ytm-tr-act-btn ytm-tr-queue" title="Add to Queue">➕</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-like${isFav ? ' is-active-like' : ''}" title="${isFav ? 'Unlike' : 'Like'}">${YT_ICONS.like(isFav)}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-save${isSaved ? ' is-active-save' : ''}" title="${isSaved ? 'Saved in Watch Later' : 'Save to Watch Later'}">${YT_ICONS.watchLater(isSaved)}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-queue" title="Add to Queue">${YT_ICONS.queue()}</button>
                             </div>
                         `;
                         attachThumbnailFallback(card.querySelector('img'), track.videoId);
@@ -4603,9 +4696,9 @@
                                 <div class="ytm-trending-sub">${escapeHtml(track.channel)}</div>
                             </div>
                             <div class="ytm-trending-actions">
-                                <button type="button" class="ytm-tr-act-btn ytm-tr-like" title="Like / Favorite">${isFav ? '❤️' : '🤍'}</button>
-                                <button type="button" class="ytm-tr-act-btn ytm-tr-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
-                                <button type="button" class="ytm-tr-act-btn ytm-tr-queue" title="Add to Queue">➕</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-like${isFav ? ' is-active-like' : ''}" title="${isFav ? 'Unlike' : 'Like'}">${YT_ICONS.like(isFav)}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-save${isSaved ? ' is-active-save' : ''}" title="${isSaved ? 'Saved in Watch Later' : 'Save to Watch Later'}">${YT_ICONS.watchLater(isSaved)}</button>
+                                <button type="button" class="ytm-tr-act-btn ytm-tr-queue" title="Add to Queue">${YT_ICONS.queue()}</button>
                             </div>
                         `;
                         attachThumbnailFallback(card.querySelector('img'), track.videoId);
@@ -4660,8 +4753,23 @@
             const updateNowPlayingBar = () => {
                 const track = STATE.activeTrack;
                 const vid = (track && track.videoId) || STATE.activeVideoId;
+                const npAvatar = document.getElementById('ytm-np-avatar');
+                const npInfoStats = document.getElementById('ytm-np-info-stats');
+                const chLabel = track ? (getTrackChannelName(track) || track.category || 'Sonora Ad-Free') : 'Sonora Ad-Free';
                 if (npTitle) npTitle.textContent = (track && track.title) ? track.title : 'Select a video to play';
-                if (npSub) npSub.textContent = (track && track.category) ? `${track.category} · Ad-Free` : 'Sonora Ad-Free Player';
+                if (npSub) npSub.textContent = chLabel;
+                if (npAvatar) {
+                    npAvatar.textContent = (chLabel.replace(/[^\w\u0900-\u097F]/g, '').charAt(0) || 'S').toUpperCase();
+                }
+                if (npInfoStats) {
+                    const statBits = [];
+                    if (track && track.views) statBits.push(track.views);
+                    if (track && track.published) statBits.push(track.published);
+                    if (track && track.category && track.category.toLowerCase() !== chLabel.toLowerCase()) statBits.push(track.category);
+                    npInfoStats.textContent = statBits.length
+                        ? `${statBits.join('  ·  ')}  ·  Ad-Free`
+                        : 'Sonora Ad-Free Player · Privacy-Enhanced Embed';
+                }
                 if (npLikeBtn && vid) {
                     const isFav = STATE.favorites.includes(vid);
                     npLikeBtn.classList.toggle('is-liked', isFav);
@@ -4686,8 +4794,151 @@
                 }
             };
 
+            const YTM_HIDDEN_CHANNELS_KEY = 'sonora-ytm-hidden-channels-v1';
+
+            const getHiddenChannels = () => {
+                try {
+                    const arr = JSON.parse(localStorage.getItem(YTM_HIDDEN_CHANNELS_KEY) || '[]');
+                    return new Set(Array.isArray(arr) ? arr.map(c => String(c).toLowerCase()) : []);
+                } catch {
+                    return new Set();
+                }
+            };
+
+            const unhideChannelName = (channelName) => {
+                const clean = String(channelName || '').trim();
+                if (!clean) return;
+                const set = getHiddenChannels();
+                set.delete(clean.toLowerCase());
+                try { localStorage.setItem(YTM_HIDDEN_CHANNELS_KEY, JSON.stringify(Array.from(set))); } catch {}
+                showToast(`Restored ${clean}`);
+                renderYtmView();
+            };
+
+            const hideChannelName = (channelName) => {
+                const clean = String(channelName || '').trim();
+                if (!clean) return;
+                const set = getHiddenChannels();
+                set.add(clean.toLowerCase());
+                const trimmed = Array.from(set).slice(-100);
+                try { localStorage.setItem(YTM_HIDDEN_CHANNELS_KEY, JSON.stringify(trimmed)); } catch {}
+                showToast(`Won't recommend ${clean}`, {
+                    actionLabel: 'Undo',
+                    onAction: () => unhideChannelName(clean),
+                    duration: 5500
+                });
+                renderYtmView();
+            };
+
+            const closeYtmCardMenu = () => {
+                const existing = document.getElementById('ytm-card-menu-backdrop');
+                if (existing) existing.remove();
+            };
+
+            const openYtmCardMenu = (track) => {
+                closeYtmCardMenu();
+                if (!track || !track.videoId) return;
+                const chName = getTrackChannelName(track);
+                const isFollowed = chName ? isChannelFollowed(chName) : false;
+                const isSaved = STATE.items.some(i => i.videoId === track.videoId);
+                const isInQueue = currentSection === 'queue';
+
+                const backdrop = document.createElement('div');
+                backdrop.className = 'ytm-card-menu-backdrop';
+                backdrop.id = 'ytm-card-menu-backdrop';
+
+                const menu = document.createElement('div');
+                menu.className = 'ytm-card-menu-popup';
+                menu.setAttribute('role', 'menu');
+
+                const menuRows = [
+                    {
+                        label: 'Play next in queue',
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h13"/><path d="M3 12h9"/><path d="M3 18h9"/><polygon points="16 12 21 15 16 18 16 12" fill="currentColor" stroke="none"/></svg>',
+                        action: () => {
+                            STATE.queue = (STATE.queue || []).filter(q => q && q.videoId !== track.videoId);
+                            STATE.queue.unshift({ ...track });
+                            saveState();
+                            renderAll();
+                            showToast('Playing next in queue ⏭');
+                        }
+                    },
+                    isInQueue
+                        ? {
+                            label: 'Remove from queue',
+                            icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+                            action: () => {
+                                STATE.queue = (STATE.queue || []).filter(q => q && q.videoId !== track.videoId);
+                                saveState();
+                                renderAll();
+                                showToast('Removed from queue');
+                            }
+                        }
+                        : {
+                            label: 'Play last in queue',
+                            icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h14"/><path d="M3 12h14"/><path d="M3 18h8"/><path d="M16 15l4 3-4 3v-6z" fill="currentColor" stroke="none"/></svg>',
+                            action: () => addToQueue(track)
+                        },
+                    ...(chName ? [{
+                        label: isFollowed ? `Unfollow ${chName}` : `Follow ${chName}`,
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>',
+                        action: () => toggleFollowChannel(chName)
+                    }] : []),
+                    {
+                        label: isSaved ? 'Remove from Saved' : 'Save to Watch Later',
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+                        action: () => toggleSaveTrack(track)
+                    },
+                    {
+                        label: 'Save to playlist',
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+                        action: () => addTrackToCustomPlaylist(track)
+                    },
+                    {
+                        label: 'Share',
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
+                        action: () => shareSonoraTrack(track)
+                    },
+                    {
+                        label: 'Not interested',
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>',
+                        action: () => hideVideoId(track.videoId)
+                    },
+                    ...(chName ? [{
+                        label: "Don't recommend channel",
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-6 8-6"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="21" y1="15" x2="15" y2="21"/></svg>',
+                        action: () => hideChannelName(chName)
+                    }] : [])
+                ];
+
+                menuRows.forEach(item => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'ytm-card-menu-item';
+                    btn.setAttribute('role', 'menuitem');
+                    btn.innerHTML = `<span class="ytm-card-menu-icon">${item.icon}</span><span class="ytm-card-menu-label">${escapeHtml(item.label)}</span>`;
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        closeYtmCardMenu();
+                        item.action();
+                    });
+                    menu.appendChild(btn);
+                });
+
+                backdrop.appendChild(menu);
+                backdrop.addEventListener('click', (e) => {
+                    if (e.target === backdrop) closeYtmCardMenu();
+                });
+                document.body.appendChild(backdrop);
+            };
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeYtmCardMenu();
+            });
+
             const setSection = (sec) => {
                 currentSection = sec;
+                shell.classList.remove('is-scroll-chrome-hidden');
                 if (topTabsEl) {
                     topTabsEl.querySelectorAll('.ytm-top-tab').forEach(btn => {
                         btn.classList.toggle('active', btn.dataset.ytmTab === sec);
@@ -4708,17 +4959,21 @@
 
                 const thumbUrl = getPrimaryThumbnail(track);
                 const catLabel = track.category || track._libName || 'Sonora';
-                const initial = (catLabel.replace(/[^\w\u0900-\u097F]/g, '').charAt(0) || 'S').toUpperCase();
+                const chName = getTrackChannelName(track);
+                const displayChannel = track.channel || chName || catLabel;
+                const initial = (displayChannel.replace(/[^\w\u0900-\u097F]/g, '').charAt(0) || 'S').toUpperCase();
                 const isFav = STATE.favorites.includes(track.videoId);
                 const isSaved = STATE.items.some(i => i.videoId === track.videoId);
-
-                const chName = getTrackChannelName(track);
-                const isFollowed = chName ? isChannelFollowed(chName) : false;
-                const showHideBtn = YTM_FEED_TABS.has(currentSection);
-
-                const subLeft = track.channel || catLabel;
-                const subRight = (catLabel && catLabel.toLowerCase() !== subLeft.toLowerCase()) ? ` · ${catLabel}` : '';
                 const isPlCard = Boolean(track.isPlaylist && track.playlistId);
+
+                const statsParts = [];
+                if (track.views) statsParts.push(track.views);
+                if (track.published) statsParts.push(track.published);
+                if (!statsParts.length && isPlCard) statsParts.push(track.videoCount || 'Full Playlist');
+                if (!statsParts.length && catLabel && catLabel.toLowerCase() !== displayChannel.toLowerCase()) {
+                    statsParts.push(catLabel);
+                }
+                const statsLine = statsParts.join('  ·  ');
 
                 card.innerHTML = `
                     <div class="ytm-thumb-box">
@@ -4728,23 +4983,27 @@
                             ? `<span class="ytm-duration-badge yt-live-pl-badge">📚 ${escapeHtml(track.videoCount || 'Playlist')}</span>`
                             : `<span class="ytm-duration-badge">${isPlaying ? '▶ Playing' : (track.duration ? escapeHtml(track.duration) : '▶ Watch')}</span>`}
                     </div>
-                    <div class="ytm-card-info">
-                        <span class="ytm-avatar">${escapeHtml(initial)}</span>
-                        <div class="ytm-card-meta">
-                            <div class="ytm-card-title">${escapeHtml(track.title || 'Untitled Video')}</div>
-                            <div class="ytm-card-sub">
-                                <span>${escapeHtml(subLeft)}${escapeHtml(subRight)}${isPlCard ? ' · Full Playlist' : ''}</span>
-                                ${chName ? `<button type="button" class="ytm-card-follow-btn${isFollowed ? ' is-following' : ''}" title="${isFollowed ? 'Unfollow' : 'Follow'} ${escapeHtml(chName)}">${isFollowed ? '✓ Following' : '+ Follow'}</button>` : ''}
+                    <div class="ytm-card-details">
+                        <div class="ytm-card-title">${escapeHtml(track.title || 'Untitled Video')}</div>
+                        <div class="ytm-card-footer-row">
+                            <div class="ytm-card-author-wrap">
+                                <span class="ytm-avatar">${escapeHtml(initial)}</span>
+                                <div class="ytm-card-channel-col">
+                                    <div class="ytm-card-channel-name">${escapeHtml(displayChannel)}</div>
+                                    ${statsLine ? `<div class="ytm-card-stats">▷ ${escapeHtml(statsLine)}</div>` : ''}
+                                </div>
                             </div>
-                        </div>
-                        <div class="ytm-card-actions">
-                            <button type="button" class="ytm-card-act-btn ytm-act-like" title="Like">${isFav ? '❤️' : '🤍'}</button>
-                            <button type="button" class="ytm-card-act-btn ytm-act-save" title="Save / Unsave">${isSaved ? '✅' : '🔖'}</button>
-                            ${currentSection === 'queue'
-                                ? '<button type="button" class="ytm-card-act-btn ytm-act-remove-queue" title="Remove from Queue" aria-label="Remove from Queue">✕</button>'
-                                : '<button type="button" class="ytm-card-act-btn ytm-act-queue" title="Add to Queue">➕</button>'}
-                            ${showHideBtn ? '<button type="button" class="ytm-card-act-btn ytm-act-hide" title="Not Interested / Hide" aria-label="Not Interested">🚫</button>' : ''}
-                            <button type="button" class="ytm-card-act-btn ytm-act-share" title="Copy Link">🔗</button>
+                            <div class="ytm-card-actions ytm-card-actions-min">
+                                <button type="button" class="ytm-card-svg-btn ytm-act-like${isFav ? ' is-active-like' : ''}" title="${isFav ? 'Unlike' : 'Like'}" aria-label="Like">
+                                    <svg viewBox="0 0 24 24" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+                                </button>
+                                <button type="button" class="ytm-card-svg-btn ytm-act-save${isSaved ? ' is-active-save' : ''}" title="${isSaved ? 'Saved in Watch Later' : 'Save to Watch Later'}" aria-label="Watch Later">
+                                    ${YT_ICONS.watchLater(isSaved)}
+                                </button>
+                                <button type="button" class="ytm-card-svg-btn ytm-act-more" title="More options" aria-label="More options">
+                                    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -4752,24 +5011,8 @@
                 const imgEl = card.querySelector('.ytm-thumb-img');
                 attachThumbnailFallback(imgEl, track.videoId);
 
-                const cardFollowBtn = card.querySelector('.ytm-card-follow-btn');
-                if (cardFollowBtn) {
-                    cardFollowBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        toggleFollowChannel(chName);
-                    });
-                }
-
-                const hideBtn = card.querySelector('.ytm-act-hide');
-                if (hideBtn) {
-                    hideBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        hideVideoId(track.videoId);
-                    });
-                }
-
                 card.addEventListener('click', (e) => {
-                    if (e.target.closest('.ytm-card-actions') || e.target.closest('.ytm-card-follow-btn')) return;
+                    if (e.target.closest('.ytm-card-actions')) return;
                     selectAndPlayInYtm(track, false);
                 });
 
@@ -4783,31 +5026,9 @@
                     toggleSaveTrack(track);
                 });
 
-                const qBtn = card.querySelector('.ytm-act-queue');
-                if (qBtn) {
-                    qBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        addToQueue(track);
-                    });
-                }
-
-                const rmQBtn = card.querySelector('.ytm-act-remove-queue');
-                if (rmQBtn) {
-                    rmQBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        STATE.queue = (STATE.queue || []).filter(q => q && q.videoId !== track.videoId);
-                        saveState();
-                        renderAll();
-                        showToast('Removed from queue');
-                    });
-                }
-
-                card.querySelector('.ytm-act-share').addEventListener('click', async (e) => {
+                card.querySelector('.ytm-act-more').addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const basePath = window.location.pathname.endsWith('sonora.html') ? '/sonora.html' : '/sonora';
-                    const link = `${window.location.origin}${basePath}?v=${encodeURIComponent(track.videoId)}`;
-                    const ok = await copyTextFallback(link);
-                    showToast(ok ? 'Video link copied! 🔗' : link);
+                    openYtmCardMenu(track);
                 });
 
                 return card;
@@ -4819,13 +5040,44 @@
                 const list = document.createElement('div');
                 list.className = 'ytm-more-list';
 
+                const hiddenCount = getHiddenVideos().size + getHiddenChannels().size;
                 const items = [
-                    { icon: '📁', label: 'Library (All Tracks)', action: () => openLibSideDrawer() },
-                    { icon: '🕒', label: `Queue${(STATE.queue && STATE.queue.length) ? ` (${STATE.queue.length})` : ''}`, action: () => setSection('queue') },
-                    { icon: '📜', label: 'Watch History', action: () => setSection('history') },
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+                        label: 'Library (All Tracks)',
+                        action: () => openLibSideDrawer()
+                    },
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h14"/><path d="M3 12h14"/><path d="M3 18h8"/><polygon points="16 15 21 18 16 21 16 15" fill="currentColor" stroke="none"/></svg>',
+                        label: `Queue${(STATE.queue && STATE.queue.length) ? ` (${STATE.queue.length})` : ''}`,
+                        action: () => setSection('queue')
+                    },
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+                        label: 'Watch History',
+                        action: () => setSection('history')
+                    },
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>',
+                        label: `Blocked & Hidden${hiddenCount ? ` (${hiddenCount})` : ''}`,
+                        action: () => renderBlockedManager()
+                    },
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+                        label: 'Privacy & Security Info',
+                        action: () => renderPrivacySecurityInfo()
+                    },
                     { divider: true },
-                    { icon: '🔗', label: 'Copy Current Video Link', action: () => shareActiveTrack() },
-                    { icon: '🎧', label: 'Switch to Audio Only Mode', action: () => { exitYtm(); setExperienceMode('audio'); } }
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
+                        label: 'Share Current Video',
+                        action: () => shareActiveTrack()
+                    },
+                    {
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
+                        label: 'Switch to Audio Only Mode',
+                        action: () => { exitYtm(); setExperienceMode('audio'); }
+                    }
                 ];
 
                 items.forEach(item => {
@@ -4846,6 +5098,81 @@
                 feedEl.appendChild(list);
             };
 
+            const renderBlockedManager = () => {
+                if (libChipsEl) libChipsEl.setAttribute('hidden', '');
+                feedEl.innerHTML = '';
+                const wrap = document.createElement('div');
+                wrap.className = 'ytm-blocked-section';
+
+                const hiddenVids = Array.from(getHiddenVideos());
+                const hiddenChs = Array.from(getHiddenChannels());
+
+                const hdr = document.createElement('div');
+                hdr.className = 'ytm-blocked-hdr';
+                hdr.innerHTML = `<span>🚫 Blocked & Hidden (${hiddenVids.length + hiddenChs.length})</span>`;
+                if (hiddenVids.length || hiddenChs.length) {
+                    const clearAll = document.createElement('button');
+                    clearAll.type = 'button';
+                    clearAll.className = 'ytm-blocked-undo-btn';
+                    clearAll.textContent = 'Restore All';
+                    clearAll.addEventListener('click', () => {
+                        try {
+                            localStorage.removeItem(YTM_HIDDEN_KEY);
+                            localStorage.removeItem(YTM_HIDDEN_CHANNELS_KEY);
+                        } catch {}
+                        showToast('All hidden videos & channels restored');
+                        renderBlockedManager();
+                    });
+                    hdr.appendChild(clearAll);
+                }
+                wrap.appendChild(hdr);
+
+                if (!hiddenChs.length && !hiddenVids.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'ytm-empty-state';
+                    empty.textContent = 'No blocked channels or hidden videos. Note: hidden items still appear if you search for them directly.';
+                    wrap.appendChild(empty);
+                } else {
+                    hiddenChs.forEach(ch => {
+                        const row = document.createElement('div');
+                        row.className = 'ytm-blocked-row';
+                        row.innerHTML = `<span>Channel: <strong>${escapeHtml(ch)}</strong></span><button type="button" class="ytm-blocked-undo-btn">Undo</button>`;
+                        row.querySelector('.ytm-blocked-undo-btn').addEventListener('click', () => {
+                            unhideChannelName(ch);
+                            renderBlockedManager();
+                        });
+                        wrap.appendChild(row);
+                    });
+                    hiddenVids.forEach(vid => {
+                        const row = document.createElement('div');
+                        row.className = 'ytm-blocked-row';
+                        row.innerHTML = `<span>Hidden video: <strong>${escapeHtml(vid)}</strong></span><button type="button" class="ytm-blocked-undo-btn">Undo</button>`;
+                        row.querySelector('.ytm-blocked-undo-btn').addEventListener('click', () => {
+                            unhideVideoId(vid);
+                            renderBlockedManager();
+                        });
+                        wrap.appendChild(row);
+                    });
+                }
+
+                feedEl.appendChild(wrap);
+            };
+
+            const renderPrivacySecurityInfo = () => {
+                if (libChipsEl) libChipsEl.setAttribute('hidden', '');
+                feedEl.innerHTML = '';
+                const wrap = document.createElement('div');
+                wrap.className = 'ytm-blocked-section';
+                wrap.innerHTML = `
+                    <div class="ytm-blocked-hdr"><span>Privacy &amp; Security Guarantee</span></div>
+                    <div class="ytm-blocked-row"><span><strong>Official Google Player Only:</strong> Uses YouTube's official privacy-enhanced embedded player, never third-party ad-injection proxies.</span></div>
+                    <div class="ytm-blocked-row"><span><strong>Sandboxed Video Frame:</strong> The player is strictly sandboxed — it cannot open pop-up tabs, redirect your browser, or read your data.</span></div>
+                    <div class="ytm-blocked-row"><span><strong>100% On-Device Data:</strong> No login, email, password, or server database. Likes, Watch Later, History, and Queue stay strictly inside your browser.</span></div>
+                    <div class="ytm-blocked-row"><span><strong>Zero Device Permissions:</strong> Camera, microphone, GPS location, and payments are explicitly blocked by browser security headers.</span></div>
+                `;
+                feedEl.appendChild(wrap);
+            };
+
             const renderLibChips = () => {
                 if (!libChipsEl) return;
                 libChipsEl.setAttribute('hidden', '');
@@ -4862,6 +5189,11 @@
 
                 if (currentSection === 'more' && !ytmSearchQuery) {
                     renderMoreSection();
+                    return;
+                }
+
+                if (currentSection === 'privacy' && !ytmSearchQuery) {
+                    renderPrivacySecurityInfo();
                     return;
                 }
 
@@ -5042,8 +5374,9 @@
                         return;
                     }
                     const hiddenWn = getHiddenVideos();
+                    const hiddenChWn = getHiddenChannels();
                     const wnTracks = (ytmWatchNextState.items || [])
-                        .filter(yt => yt && yt.videoId && (yt.isPlaylist || yt.videoId !== STATE.activeVideoId) && !hiddenWn.has(yt.videoId))
+                        .filter(yt => yt && yt.videoId && (yt.isPlaylist || yt.videoId !== STATE.activeVideoId) && !hiddenWn.has(yt.videoId) && !hiddenChWn.has(String(yt.channel || '').toLowerCase()))
                         .map(yt => ({
                             id: yt.isPlaylist ? `ytpl-${yt.playlistId}` : `yt-${yt.videoId}`,
                             videoId: yt.videoId,
@@ -5053,6 +5386,8 @@
                             title: yt.title || `YouTube Video (${yt.videoId})`,
                             category: yt.isPlaylist ? 'Playlist' : (yt.channel || 'Up Next'),
                             channel: yt.channel || 'YouTube',
+                            views: yt.views || '',
+                            published: yt.published || '',
                             duration: yt.duration || '',
                             thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
                         }));
@@ -5172,6 +5507,8 @@
                             title: yt.title || `YouTube Video (${yt.videoId})`,
                             category: yt.category || yt.channel || 'Following',
                             channel: yt.channel || yt.category || 'YouTube',
+                            views: yt.views || '',
+                            published: yt.published || '',
                             duration: yt.duration || '',
                             thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
                         }));
@@ -5188,6 +5525,8 @@
                             title: yt.title || `YouTube Video (${yt.videoId})`,
                             category: yt.category || yt.channel || currentSection,
                             channel: yt.channel || 'YouTube',
+                            views: yt.views || '',
+                            published: yt.published || '',
                             duration: yt.duration || '',
                             thumbnail: yt.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hqdefault.jpg`
                         }));
@@ -5204,7 +5543,8 @@
                         }
                     }
 
-                    tracks = tracks.filter(t => t && t.videoId && !hiddenSet.has(t.videoId));
+                    const hiddenChSet = getHiddenChannels();
+                    tracks = tracks.filter(t => t && t.videoId && !hiddenSet.has(t.videoId) && !hiddenChSet.has(String(t.channel || '').toLowerCase()));
                 } else if (currentSection === 'library') {
                     tracks = getAllSongsList();
                 } else if (currentSection === 'liked') {
@@ -5445,8 +5785,8 @@
                             <div class="ytm-lib-side-sub">${escapeHtml(subText)}${isPlaying ? ' · ▶ Playing' : ''}</div>
                         </div>
                         <div class="ytm-lib-side-actions">
-                            <button type="button" class="ytm-side-act-btn ytm-side-fav-btn" title="Favorite / Like" aria-label="Favorite">${isFav ? '❤️' : '🤍'}</button>
-                            <button type="button" class="ytm-side-act-btn ytm-side-queue-btn" title="Add to Queue" aria-label="Add to Queue">➕</button>
+                            <button type="button" class="ytm-side-act-btn ytm-side-fav-btn${isFav ? ' is-active-like' : ''}" title="${isFav ? 'Unlike' : 'Like'}" aria-label="Like">${YT_ICONS.like(isFav)}</button>
+                            <button type="button" class="ytm-side-act-btn ytm-side-queue-btn" title="Add to Queue" aria-label="Add to Queue">${YT_ICONS.queue()}</button>
                         </div>
                     `;
                     attachThumbnailFallback(row.querySelector('.ytm-lib-side-thumb'), track.videoId);
@@ -5510,11 +5850,34 @@
                             openDrawer('add');
                             return;
                         }
+                        if (nav === 'library-drawer') {
+                            shell.classList.remove('is-sidebar-drawer-open');
+                            openLibSideDrawer();
+                            return;
+                        }
+                        if (nav === 'audio-mode') {
+                            shell.classList.remove('is-sidebar-drawer-open');
+                            exitYtm();
+                            setExperienceMode('audio');
+                            return;
+                        }
                         exitWatchMode();
                         ytmSearchQuery = '';
                         if (drawerInput) drawerInput.value = '';
                         if (drawerSubmit) drawerSubmit.classList.remove('has-text');
                         if (drawerClose) drawerClose.hidden = true;
+                        if (nav === 'blocked') {
+                            currentSection = 'blocked';
+                            bottomNavEl.querySelectorAll('.ytm-nav-item').forEach(b => b.classList.toggle('active', b.dataset.ytmNav === 'blocked'));
+                            renderBlockedManager();
+                            return;
+                        }
+                        if (nav === 'privacy') {
+                            currentSection = 'privacy';
+                            bottomNavEl.querySelectorAll('.ytm-nav-item').forEach(b => b.classList.toggle('active', b.dataset.ytmNav === 'privacy'));
+                            renderPrivacySecurityInfo();
+                            return;
+                        }
                         setSection(nav);
                     });
                 });
@@ -5606,11 +5969,16 @@
                         <span class="ytm-suggest-text">${escapeHtml(item.text)}</span>
                         ${item.recent ? '<button type="button" class="ytm-suggest-del" title="Remove" aria-label="Remove suggestion">✕</button>' : '<span class="ytm-suggest-arrow">↖</span>'}
                     `;
-                    row.addEventListener('mousedown', (e) => {
-                        if (e.target.closest('.ytm-suggest-del')) return;
+                    let handledSuggest = false;
+                    const pickSuggest = (e) => {
+                        if (e.target.closest('.ytm-suggest-del') || handledSuggest) return;
+                        handledSuggest = true;
                         e.preventDefault();
+                        if (drawerInput) drawerInput.blur();
                         runYtmSearchQuery(item.text);
-                    });
+                    };
+                    row.addEventListener('mousedown', pickSuggest);
+                    row.addEventListener('click', pickSuggest);
                     const delBtn = row.querySelector('.ytm-suggest-del');
                     if (delBtn) {
                         delBtn.addEventListener('mousedown', (e) => {
@@ -5644,7 +6012,13 @@
                     renderSearchSuggest();
                 });
                 drawerInput.addEventListener('keydown', (e) => {
-                    if (e.key === 'Escape') hideSearchSuggest();
+                    if (e.key === 'Escape') {
+                        hideSearchSuggest();
+                    } else if (e.key === 'Enter' || e.keyCode === 13) {
+                        e.preventDefault();
+                        drawerInput.blur();
+                        runYtmSearchQuery(drawerInput.value);
+                    }
                 });
                 syncDrawerGoBtn();
             }
@@ -5671,6 +6045,7 @@
             if (drawerForm && drawerInput) {
                 drawerForm.addEventListener('submit', async (e) => {
                     e.preventDefault();
+                    drawerInput.blur();
                     await runYtmSearchQuery(drawerInput.value);
                 });
             }
@@ -5761,9 +6136,56 @@
 
             window._syncYouTubeMobileUI = renderYtmView;
 
+            // YouTube-App Mobile Scroll Hide/Show Effect (anti-flicker: requires ample overflow + transition cooldown)
+            if (feedEl) {
+                let lastFeedScrollTop = 0;
+                let chromeLockUntil = 0;
+                feedEl.addEventListener('scroll', () => {
+                    const now = Date.now();
+                    if (window.innerWidth > 900 || !isYtmActive || currentSection === 'more') {
+                        shell.classList.remove('is-scroll-chrome-hidden');
+                        lastFeedScrollTop = feedEl.scrollTop || 0;
+                        return;
+                    }
+                    const curTop = feedEl.scrollTop || 0;
+                    const maxScroll = (feedEl.scrollHeight || 0) - (feedEl.clientHeight || 0);
+                    const isHidden = shell.classList.contains('is-scroll-chrome-hidden');
+
+                    // Ignore synthetic scroll clamping triggered by header/footer height transition
+                    if (now < chromeLockUntil) {
+                        lastFeedScrollTop = curTop;
+                        return;
+                    }
+
+                    // Do not hide chrome on short lists where collapsing bars would clamp scrollTop back to 0 (prevents flicker)
+                    if (!isHidden && maxScroll < 240) {
+                        lastFeedScrollTop = curTop;
+                        return;
+                    }
+
+                    const delta = curTop - lastFeedScrollTop;
+                    if (curTop <= 16) {
+                        if (isHidden) {
+                            shell.classList.remove('is-scroll-chrome-hidden');
+                            chromeLockUntil = now + 320;
+                        }
+                    } else if (delta > 16 && curTop > 56 && !isHidden) {
+                        shell.classList.add('is-scroll-chrome-hidden');
+                        chromeLockUntil = now + 320;
+                    } else if (delta < -14 && isHidden) {
+                        shell.classList.remove('is-scroll-chrome-hidden');
+                        chromeLockUntil = now + 320;
+                    }
+                    lastFeedScrollTop = curTop;
+                }, { passive: true });
+            }
+
             // Default to Sonora (Premium) Mode on both web/desktop and mobile
             enterYtm();
             syncModeDropdownLabels();
+            if (typeof window.__dismissSonoraSplash === 'function') {
+                window.__dismissSonoraSplash();
+            }
         })();
 
         // Background play helper (silent WAV audio keeps WebAudio / MediaSession alive on mobile)
@@ -5873,19 +6295,52 @@
                 const reader = new FileReader();
                 reader.onload = () => {
                     try {
+                        const sanitizeTrack = (item) => {
+                            if (!item || typeof item !== 'object') return null;
+                            const vid = String(item.videoId || '').trim();
+                            if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) return null;
+                            const rawThumb = String(item.thumbnail || '').trim();
+                            const safeThumb = /^https:\/\/[a-zA-Z0-9.-]+\//.test(rawThumb)
+                                ? rawThumb
+                                : `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+                            return {
+                                id: String(item.id || `yt-${vid}`).slice(0, 64),
+                                videoId: vid,
+                                title: String(item.title || `YouTube Video (${vid})`).slice(0, 200),
+                                category: String(item.category || 'Saved').slice(0, 60),
+                                channel: String(item.channel || 'YouTube').slice(0, 80),
+                                duration: String(item.duration || '').slice(0, 20),
+                                thumbnail: safeThumb
+                            };
+                        };
+                        const sanitizeTrackList = (arr) => Array.isArray(arr) ? arr.map(sanitizeTrack).filter(Boolean).slice(0, 500) : [];
                         const parsed = JSON.parse(String(reader.result || '{}'));
                         if (Array.isArray(parsed)) {
-                            STATE.items = parsed;
+                            STATE.items = sanitizeTrackList(parsed);
                         } else {
-                            if (Array.isArray(parsed.items)) STATE.items = parsed.items;
-                            if (Array.isArray(parsed.customPlaylists)) STATE.customPlaylists = parsed.customPlaylists;
-                            if (Array.isArray(parsed.favorites)) STATE.favorites = parsed.favorites;
-                            if (Array.isArray(parsed.videoQueue)) {
-                                STATE.videoQueue = parsed.videoQueue;
-                            } else if (Array.isArray(parsed.queue)) {
-                                STATE.videoQueue = parsed.queue;
+                            if (Array.isArray(parsed.items)) STATE.items = sanitizeTrackList(parsed.items);
+                            if (Array.isArray(parsed.customPlaylists)) {
+                                STATE.customPlaylists = parsed.customPlaylists
+                                    .filter(p => p && typeof p === 'object')
+                                    .slice(0, 50)
+                                    .map(p => ({
+                                        id: String(p.id || `lib-${Date.now()}`).slice(0, 64),
+                                        name: String(p.name || 'Playlist').slice(0, 60),
+                                        videos: sanitizeTrackList(p.videos)
+                                    }));
                             }
-                            if (Array.isArray(parsed.audioQueue)) STATE.audioQueue = parsed.audioQueue;
+                            if (Array.isArray(parsed.favorites)) {
+                                STATE.favorites = parsed.favorites
+                                    .map(f => typeof f === 'string' ? f.trim() : (f && typeof f.videoId === 'string' ? f.videoId.trim() : ''))
+                                    .filter(vid => /^[a-zA-Z0-9_-]{11}$/.test(vid))
+                                    .slice(0, 500);
+                            }
+                            if (Array.isArray(parsed.videoQueue)) {
+                                STATE.videoQueue = sanitizeTrackList(parsed.videoQueue);
+                            } else if (Array.isArray(parsed.queue)) {
+                                STATE.videoQueue = sanitizeTrackList(parsed.queue);
+                            }
+                            if (Array.isArray(parsed.audioQueue)) STATE.audioQueue = sanitizeTrackList(parsed.audioQueue);
                         }
                         saveState();
                         renderAll();

@@ -140,6 +140,11 @@
 
         const fallback = getLocationFromTimezone();
 
+        // On Sonora, avoid external IP geolocation requests for maximum user privacy & faster startup
+        if (/\/sonora(?:\.html)?$/i.test(window.location.pathname || '')) {
+            return fallback;
+        }
+
         try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 2500);

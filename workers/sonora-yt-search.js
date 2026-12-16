@@ -7,10 +7,27 @@ const YT_HEADERS = {
     'Accept-Language': 'en-US,en;q=0.9'
 };
 
+function getCorsHeaders(request) {
+    const origin = (request && request.headers && request.headers.get('Origin')) || '';
+    const isAllowed = !origin ||
+        origin === 'https://arcadehubplay.com' ||
+        origin === 'https://www.arcadehubplay.com' ||
+        /^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    return {
+        'Access-Control-Allow-Origin': isAllowed ? (origin || 'https://arcadehubplay.com') : 'https://arcadehubplay.com',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Vary': 'Origin',
+        'Content-Type': 'application/json; charset=utf-8'
+    };
+}
+
 const CORS_HEADERS = {
-    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Origin': 'https://arcadehubplay.com',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
+    'Vary': 'Origin',
     'Content-Type': 'application/json; charset=utf-8'
 };
 
@@ -22,12 +39,21 @@ function extractLockupItem(lvm) {
     const title = (meta && meta.title && meta.title.content) || '';
     const rows = (meta && meta.metadata && meta.metadata.contentMetadataViewModel && meta.metadata.contentMetadataViewModel.metadataRows) || [];
     let channel = '';
-    for (const r of rows) {
-        if (r && Array.isArray(r.metadataParts) && r.metadataParts[0] && r.metadataParts[0].text && r.metadataParts[0].text.content) {
-            channel = r.metadataParts[0].text.content;
-            break;
+    let views = '';
+    let published = '';
+    rows.forEach((r, rIdx) => {
+        if (!r || !Array.isArray(r.metadataParts)) return;
+        const parts = r.metadataParts.map(p => p && p.text && p.text.content ? String(p.text.content).trim() : '').filter(Boolean);
+        if (!parts.length) return;
+        if (rIdx === 0 && !channel) {
+            channel = parts[0];
+        } else if (!isPlaylist && !views) {
+            for (const pt of parts) {
+                if (/view|watching/i.test(pt)) views = pt;
+                else if (/ago|streamed/i.test(pt)) published = pt;
+            }
         }
-    }
+    });
     const watchCmd = lvm.rendererContext && lvm.rendererContext.commandContext && lvm.rendererContext.commandContext.onTap && lvm.rendererContext.commandContext.onTap.innertubeCommand && lvm.rendererContext.commandContext.onTap.innertubeCommand.watchEndpoint;
 
     let badgeText = '';
@@ -68,6 +94,8 @@ function extractLockupItem(lvm) {
         videoId,
         title: title || `YouTube Video (${videoId})`,
         channel: channel || 'YouTube',
+        views,
+        published,
         duration: badgeText || '',
         thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
     };
@@ -91,6 +119,8 @@ function extractVideosFromHtml(html, limit = 18, includePlaylists = false) {
                     videoId: v.videoId,
                     title: (v.title && v.title.runs ? v.title.runs.map(r => r.text).join('') : '') || `YouTube Video (${v.videoId})`,
                     channel: (v.ownerText && v.ownerText.runs && v.ownerText.runs[0] ? v.ownerText.runs[0].text : '') || 'YouTube',
+                    views: (v.shortViewCountText && v.shortViewCountText.simpleText) || (v.viewCountText && v.viewCountText.simpleText) || '',
+                    published: (v.publishedTimeText && v.publishedTimeText.simpleText) || '',
                     duration: (v.lengthText && v.lengthText.simpleText) || '',
                     thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
                 });
@@ -161,6 +191,8 @@ function extractRelatedFromWatchHtml(html, limit = 20) {
                     videoId: v.videoId,
                     title: (v.title && (v.title.simpleText || (v.title.runs && v.title.runs.map(r => r.text).join('')))) || `YouTube Video (${v.videoId})`,
                     channel: (v.longBylineText && v.longBylineText.runs && v.longBylineText.runs[0] ? v.longBylineText.runs[0].text : '') || 'YouTube',
+                    views: (v.shortViewCountText && v.shortViewCountText.simpleText) || (v.viewCountText && v.viewCountText.simpleText) || '',
+                    published: (v.publishedTimeText && v.publishedTimeText.simpleText) || '',
                     duration: (v.lengthText && v.lengthText.simpleText) || '',
                     thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
                 });
@@ -327,22 +359,23 @@ async function fetchWorkerCategoryItems(category, env, region, limit = 14) {
 
 export default {
     async fetch(request, env, ctx) {
+        const corsHeaders = getCorsHeaders(request);
         if (request.method === 'OPTIONS') {
-            return new Response(null, { status: 204, headers: CORS_HEADERS });
+            return new Response(null, { status: 204, headers: corsHeaders });
         }
 
         try {
             const url = new URL(request.url);
 
             if (url.pathname === '/search') {
-                const q = (url.searchParams.get('q') || '').trim();
+                const q = (url.searchParams.get('q') || '').trim().slice(0, 150);
                 const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
                 const sort = (url.searchParams.get('sort') || '').toLowerCase();
                 const filter = (url.searchParams.get('filter') || '').toLowerCase();
                 if (!q) {
                     return new Response(JSON.stringify({ error: 'Missing query parameter q' }), {
                         status: 400,
-                        headers: CORS_HEADERS
+                        headers: corsHeaders
                     });
                 }
 
@@ -397,7 +430,7 @@ export default {
                 return new Response(JSON.stringify({ query: q, page, filter: filter || 'all', items }), {
                     status: 200,
                     headers: {
-                        ...CORS_HEADERS,
+                        ...corsHeaders,
                         'Cache-Control': 'public, max-age=300'
                     }
                 });
@@ -405,10 +438,10 @@ export default {
 
             if (url.pathname === '/related') {
                 const vid = (url.searchParams.get('v') || '').trim();
-                if (!vid) {
-                    return new Response(JSON.stringify({ error: 'Missing query parameter v' }), {
+                if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) {
+                    return new Response(JSON.stringify({ error: 'Invalid or missing video id v' }), {
                         status: 400,
-                        headers: CORS_HEADERS
+                        headers: corsHeaders
                     });
                 }
                 const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { headers: YT_HEADERS });
@@ -417,7 +450,7 @@ export default {
                 return new Response(JSON.stringify({ videoId: vid, items }), {
                     status: 200,
                     headers: {
-                        ...CORS_HEADERS,
+                        ...corsHeaders,
                         'Cache-Control': 'public, max-age=600'
                     }
                 });
@@ -425,14 +458,16 @@ export default {
 
             if (url.pathname === '/playlist') {
                 const listId = (url.searchParams.get('list') || '').trim();
-                const firstVid = (url.searchParams.get('v') || '').trim();
-                const afterVid = (url.searchParams.get('after') || '').trim();
+                const rawFirst = (url.searchParams.get('v') || '').trim();
+                const rawAfter = (url.searchParams.get('after') || '').trim();
+                const firstVid = /^[a-zA-Z0-9_-]{11}$/.test(rawFirst) ? rawFirst : '';
+                const afterVid = /^[a-zA-Z0-9_-]{11}$/.test(rawAfter) ? rawAfter : '';
                 const startIndex = Math.max(0, parseInt(url.searchParams.get('startIndex') || '0', 10) || 0);
                 const pageSize = 100;
-                if (!listId) {
-                    return new Response(JSON.stringify({ error: 'Missing query parameter list' }), {
+                if (!/^[a-zA-Z0-9_-]{10,64}$/.test(listId)) {
+                    return new Response(JSON.stringify({ error: 'Invalid or missing playlist id list' }), {
                         status: 400,
-                        headers: CORS_HEADERS
+                        headers: corsHeaders
                     });
                 }
                 const anchorVid = afterVid || firstVid;
@@ -469,7 +504,7 @@ export default {
                 }), {
                     status: 200,
                     headers: {
-                        ...CORS_HEADERS,
+                        ...corsHeaders,
                         'Cache-Control': 'public, max-age=1800'
                     }
                 });
@@ -507,7 +542,7 @@ export default {
                 }), {
                     status: 200,
                     headers: {
-                        ...CORS_HEADERS,
+                        ...corsHeaders,
                         'Cache-Control': 'public, max-age=3600'
                     }
                 });
@@ -561,7 +596,7 @@ export default {
                         if (ctx && typeof ctx.waitUntil === 'function') {
                             ctx.waitUntil(cache.put(poolKey, new Response(JSON.stringify(poolData), {
                                 status: 200,
-                                headers: { ...CORS_HEADERS, 'Cache-Control': 'public, max-age=3600' }
+                                headers: { ...corsHeaders, 'Cache-Control': 'public, max-age=3600' }
                             })));
                         }
                     }
@@ -591,7 +626,7 @@ export default {
                 const response = new Response(JSON.stringify(body), {
                     status: 200,
                     headers: {
-                        ...CORS_HEADERS,
+                        ...corsHeaders,
                         'Cache-Control': 'public, max-age=3600'
                     }
                 });
@@ -603,12 +638,12 @@ export default {
 
             return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending?region=IN', '/feed?category=home'] }), {
                 status: 200,
-                headers: CORS_HEADERS
+                headers: corsHeaders
             });
         } catch (err) {
             return new Response(JSON.stringify({ error: err.message || 'Search failed' }), {
                 status: 500,
-                headers: CORS_HEADERS
+                headers: corsHeaders
             });
         }
     }
