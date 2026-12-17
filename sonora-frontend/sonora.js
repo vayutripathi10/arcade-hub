@@ -1696,7 +1696,11 @@
             const nextTrack = STATE.queue.shift();
             saveState();
             playTrack(nextTrack);
-            showToast(`Playing next: ${nextTrack.title || nextTrack.videoId}`);
+            if (typeof window._syncYouTubeMobileUI === 'function') window._syncYouTubeMobileUI();
+            showToast(`Playing next from queue: ${nextTrack.title || nextTrack.videoId}`);
+            return;
+        }
+        if (typeof window._sonoraPlayYtmNext === 'function' && window._sonoraPlayYtmNext()) {
             return;
         }
         const activeLib = getActiveLibrary();
@@ -6087,44 +6091,51 @@
                 });
             }
             if (npShareBtn) npShareBtn.addEventListener('click', shareActiveTrack);
+            window._sonoraPlayYtmNext = () => {
+                if (!isYtmActive) return false;
+                if (ytmActivePlaylist.playlistId && ytmActivePlaylist.items.length) {
+                    const curIdx = ytmActivePlaylist.items.findIndex(x => x && x.videoId === STATE.activeVideoId);
+                    const nextPlItem = ytmActivePlaylist.items[(curIdx >= 0 ? curIdx + 1 : 0) % ytmActivePlaylist.items.length];
+                    if (nextPlItem && nextPlItem.videoId) {
+                        selectAndPlayInYtm({
+                            id: `yt-${nextPlItem.videoId}`,
+                            videoId: nextPlItem.videoId,
+                            playlistId: ytmActivePlaylist.playlistId,
+                            title: nextPlItem.title || nextPlItem.videoId,
+                            category: 'Playlist',
+                            channel: nextPlItem.channel || 'YouTube',
+                            duration: nextPlItem.duration || '',
+                            thumbnail: nextPlItem.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(nextPlItem.videoId)}/hqdefault.jpg`
+                        }, false);
+                        showToast(`Playing next in playlist: ${nextPlItem.title || nextPlItem.videoId}`);
+                        return true;
+                    }
+                }
+                if (ytmWatchNextActive && ytmWatchNextState.items.length) {
+                    const nextItem = ytmWatchNextState.items.find(x => x && x.videoId && !x.isPlaylist && x.videoId !== STATE.activeVideoId) || ytmWatchNextState.items[0];
+                    if (nextItem && nextItem.videoId) {
+                        selectAndPlayInYtm({
+                            id: nextItem.isPlaylist ? `ytpl-${nextItem.playlistId}` : `yt-${nextItem.videoId}`,
+                            videoId: nextItem.videoId,
+                            isPlaylist: Boolean(nextItem.isPlaylist && nextItem.playlistId),
+                            playlistId: nextItem.playlistId || '',
+                            title: nextItem.title || nextItem.videoId,
+                            category: nextItem.channel || 'Up Next',
+                            channel: nextItem.channel || 'YouTube',
+                            views: nextItem.views || '',
+                            published: nextItem.published || '',
+                            duration: nextItem.duration || '',
+                            thumbnail: nextItem.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(nextItem.videoId)}/hqdefault.jpg`
+                        }, true);
+                        showToast(`Playing Up Next: ${nextItem.title || nextItem.videoId}`);
+                        return true;
+                    }
+                }
+                return false;
+            };
+
             if (npNextBtn) {
                 npNextBtn.addEventListener('click', () => {
-                    if (!STATE.queue || !STATE.queue.length) {
-                        if (ytmActivePlaylist.playlistId && ytmActivePlaylist.items.length) {
-                            const curIdx = ytmActivePlaylist.items.findIndex(x => x && x.videoId === STATE.activeVideoId);
-                            const nextPlItem = ytmActivePlaylist.items[(curIdx >= 0 ? curIdx + 1 : 0) % ytmActivePlaylist.items.length];
-                            if (nextPlItem && nextPlItem.videoId) {
-                                selectAndPlayInYtm({
-                                    id: `yt-${nextPlItem.videoId}`,
-                                    videoId: nextPlItem.videoId,
-                                    playlistId: ytmActivePlaylist.playlistId,
-                                    title: nextPlItem.title || nextPlItem.videoId,
-                                    category: 'Playlist',
-                                    channel: nextPlItem.channel || 'YouTube',
-                                    duration: nextPlItem.duration || '',
-                                    thumbnail: nextPlItem.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(nextPlItem.videoId)}/hqdefault.jpg`
-                                }, false);
-                                return;
-                            }
-                        }
-                        if (ytmWatchNextActive && ytmWatchNextState.items.length) {
-                            const nextItem = ytmWatchNextState.items.find(x => x && x.videoId && !x.isPlaylist) || ytmWatchNextState.items[0];
-                            if (nextItem) {
-                                selectAndPlayInYtm({
-                                    id: nextItem.isPlaylist ? `ytpl-${nextItem.playlistId}` : `yt-${nextItem.videoId}`,
-                                    videoId: nextItem.videoId,
-                                    isPlaylist: Boolean(nextItem.isPlaylist && nextItem.playlistId),
-                                    playlistId: nextItem.playlistId || '',
-                                    title: nextItem.title || nextItem.videoId,
-                                    category: nextItem.channel || 'Up Next',
-                                    channel: nextItem.channel || 'YouTube',
-                                    duration: nextItem.duration || '',
-                                    thumbnail: nextItem.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(nextItem.videoId)}/hqdefault.jpg`
-                                }, true);
-                                return;
-                            }
-                        }
-                    }
                     playNext();
                 });
             }
