@@ -457,7 +457,7 @@ body.sonora-fs-active .player-pane {
 .video-player-container.is-fullscreen .fs-overlay-bar,
 .video-player-container:fullscreen .fs-overlay-bar,
 .video-player-container:-webkit-full-screen .fs-overlay-bar {
-    display: flex;
+    display: none !important;
 }
 
 @media (max-width: 900px) {
@@ -6035,15 +6035,7 @@ body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen ifra
 
 @media (max-width: 900px) {
     .video-player-container.is-fullscreen .fs-overlay-bar {
-        display: flex !important;
-        position: absolute !important;
-        top: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        z-index: 10 !important;
-        padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px 14px !important;
-        background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), transparent) !important;
-        box-sizing: border-box !important;
+        display: none !important;
     }
 
     /* Keep mobile player bar ultra-compact (no desktop title/channel/info card) */

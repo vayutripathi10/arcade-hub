@@ -1214,6 +1214,9 @@
                         <button class="neon-action-btn purple" id="btn-compiler" disabled>
                             👾 CONVERT IMAGES TO PDF
                         </button>
+                        <button class="neon-action-btn pink" id="btn-compiler-open-editor" style="display: none; margin-top: 10px;">
+                            ✏️ OPEN COMPILED PDF IN EDITOR
+                        </button>
                     </div>
 
                     <!-- TAB 3: TEXT EXTRACTOR -->
@@ -1472,11 +1475,12 @@
                                             </select>
                                         </div>
 
-                                        <div class="option-field" id="editor-sign-settings" style="display: none; align-items: center; gap: 6px; margin-bottom: 0;">
+                                        <div class="option-field" id="editor-sign-settings" style="display: none; align-items: center; gap: 8px; margin-bottom: 0; flex-wrap: wrap;">
                                             <div id="editor-sig-preview-img-container" style="height: 28px; width: 70px; background: #fff; border-radius: 4px; border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 2px;">
                                                 <span style="font-size: 0.65rem; color: #888;">NONE</span>
                                             </div>
                                             <button id="btn-editor-sig-configure" class="file-btn" style="padding: 3px 8px; font-size: 0.75rem; white-space: nowrap; height: 28px;">✍️ CHANGE</button>
+                                            <span id="editor-sign-hint" style="font-size: 0.72rem; color: var(--neon-cyan); font-family: 'Share Tech Mono', monospace;">Click PDF to place • Drag to move • Corner to resize • ✕ to delete</span>
                                         </div>
                                     </div>
                                 </div>
@@ -2015,7 +2019,11 @@
                 <button id="btn-sig-cancel" class="file-btn" style="padding: 10px; font-size: 0.85rem; border-color: var(--neon-pink); color: var(--neon-pink);">CANCEL</button>
                 <button id="btn-sig-apply" class="cyber-btn active" style="padding: 10px; font-size: 0.85rem;">APPLY SIGNATURE</button>
             </div>
+        </div>
     </div>
+
+    <!-- Toast Notification Container -->
+    <div id="pdf-toast-container" style="position: fixed; bottom: 24px; right: 24px; z-index: 100000; display: flex; flex-direction: column; gap: 8px; pointer-events: none;"></div>
 
     <!-- Modal for Vector / Print-to-PDF Guidance -->
     <div id="vector-pdf-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 99999; align-items: center; justify-content: center; padding: 20px;">
@@ -2101,6 +2109,20 @@
             console.log(`[${type.toUpperCase()}] ${message}`);
         }
 
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('pdf-toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const borderCol = type === 'error' ? '#ff007f' : (type === 'success' ? '#00e676' : '#00ffcc');
+            toast.style.cssText = `background: rgba(13, 14, 22, 0.96); color: #fff; border: 1px solid ${borderCol}; border-left: 4px solid ${borderCol}; padding: 10px 16px; border-radius: 6px; font-family: 'Outfit', sans-serif; font-size: 0.85rem; box-shadow: 0 4px 20px rgba(0,0,0,0.6); max-width: 360px; pointer-events: auto; transition: opacity 0.3s ease;`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 350);
+            }, 3800);
+        }
+
         // 3. Global states
         let mergeQueue = [];
         let compilerQueue = [];
@@ -2126,13 +2148,19 @@
 
         // Signature dragging and placement states
         let editorSignatureDataUrl = null;
+        let editorSignatureImg = null;
+        let editorSignatureAspectRatio = 2.5;
         let editorSignatureUploadDataUrl = null;
+        let editorSignatureUploadAspectRatio = 2.5;
+        let editorSigHoverCoords = null;
         let editorIsDraggingSig = false;
         let editorDraggingSigIndex = -1;
         let editorIsResizingSig = false;
         let editorResizingSigIndex = -1;
         let dragOffsetX = 0;
         let dragOffsetY = 0;
+        let lastCompiledPdfFile = null;
+        let editorPendingVectorModal = false;
 
         // Tabs Toggle Logic
         document.querySelectorAll('.deck-tab').forEach(tab => {
@@ -2147,6 +2175,18 @@
                 
                 tab.classList.add('active');
                 document.getElementById(`panel-${targetTab}`).classList.add('active');
+
+                if (targetTab === 'editor' && editorPdf) {
+                    if (editorPendingVectorModal) {
+                        editorPendingVectorModal = false;
+                        setTimeout(showVectorPdfModal, 250);
+                    }
+                    // Ensure canvas fits newly visible container if needed
+                    const pdfCanvas = document.getElementById('editor-pdf-canvas');
+                    if (pdfCanvas && pdfCanvas.width === 0) {
+                        renderEditorPage();
+                    }
+                }
 
                 appendLog(`Switched deck focus to Module: ${targetTab.toUpperCase()}`);
                 deckStatus.textContent = targetTab;
@@ -2229,6 +2269,8 @@
                 editorCurrentPage = 1;
                 editorAnnotations = {};
                 editorUndoStack = [];
+                editorWarnedVectorPages = {};
+                editorPendingVectorModal = false;
                 const undoBtn = document.getElementById('btn-editor-undo');
                 if (undoBtn) undoBtn.disabled = true;
                 
@@ -2304,6 +2346,8 @@
             editorPdf = null;
             editorAnnotations = {};
             editorUndoStack = [];
+            editorWarnedVectorPages = {};
+            editorPendingVectorModal = false;
             const undoBtn = document.getElementById('btn-editor-undo');
             if (undoBtn) undoBtn.disabled = true;
             editorPageSizes = {};
@@ -2451,7 +2495,7 @@
         setupDropZone('drop-zone-compiler', 'input-compiler', (files) => {
             let addedCount = 0;
             for (let f of files) {
-                if (f.type.startsWith('image/')) {
+                if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name)) {
                     compilerQueue.push(f);
                     addedCount++;
                 } else {
@@ -2576,12 +2620,17 @@
                     
                     let page;
                     if (orientation === 'auto') {
-                        page = pdfDoc.addPage([width + margin * 2, height + margin * 2]);
+                        // Normalize very large images to standard PDF point scale (max 842pt) while keeping full embedded resolution
+                        const maxDim = 841.89;
+                        const autoScale = (width > maxDim || height > maxDim) ? Math.min(maxDim / width, maxDim / height) : 1;
+                        const drawW = width * autoScale;
+                        const drawH = height * autoScale;
+                        page = pdfDoc.addPage([drawW + margin * 2, drawH + margin * 2]);
                         page.drawImage(image, {
                             x: margin,
                             y: margin,
-                            width: width,
-                            height: height
+                            width: drawW,
+                            height: drawH
                         });
                     } else {
                         // Standard A4 sizes
@@ -2617,12 +2666,20 @@
                 const pdfBytes = await pdfDoc.save();
                 const blob = new Blob([pdfBytes], { type: 'application/pdf' });
                 
+                const blobUrl = URL.createObjectURL(blob);
                 const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob);
+                link.href = blobUrl;
                 link.download = 'images_compiled.pdf';
                 link.click();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+
+                // Keep compiled PDF ready for instant editing
+                lastCompiledPdfFile = new File([blob], 'images_compiled.pdf', { type: 'application/pdf' });
+                const openEditorBtn = document.getElementById('btn-compiler-open-editor');
+                if (openEditorBtn) openEditorBtn.style.display = 'flex';
 
                 appendLog(`Success! Compiled images downloaded: images_compiled.pdf`, 'success');
+                showToast('PDF created! Click "Open Compiled PDF in Editor" to edit or sign.', 'success');
                 playSuccessChord();
             } catch (err) {
                 console.error(err);
@@ -2634,6 +2691,17 @@
                 deckStatus.textContent = 'compiler';
             }
         });
+
+        const btnCompilerOpenEditor = document.getElementById('btn-compiler-open-editor');
+        if (btnCompilerOpenEditor) {
+            btnCompilerOpenEditor.addEventListener('click', async () => {
+                if (!lastCompiledPdfFile) return;
+                playBeep(880, 0.08, 'sine');
+                const editorTab = document.querySelector('.deck-tab[data-tab="editor"]');
+                if (editorTab) editorTab.click();
+                await loadSharedPdf(lastCompiledPdfFile);
+            });
+        }
 
 
         // --- MODULE 03: TEXT EXTRACTOR LOGIC ---
@@ -3658,9 +3726,9 @@
 
             try {
                 const page = await editorPdf.getPage(editorCurrentPage);
-                const containerElem = document.getElementById('editor-canvas-container');
-                const availableW = containerElem ? (containerElem.clientWidth || 750) : 750;
-                const targetWidth = Math.max(550, Math.min(1050, availableW - 24));
+                const scrollContainer = document.querySelector('#panel-editor .editor-canvas-scroll-container');
+                const availableW = (scrollContainer && scrollContainer.clientWidth > 100) ? scrollContainer.clientWidth : 750;
+                const targetWidth = Math.max(550, Math.min(1050, availableW - 44));
                 const viewport = page.getViewport({ scale: 1.0 });
                 const scale = targetWidth / viewport.width;
                 const scaledViewport = page.getViewport({ scale: scale });
@@ -3690,7 +3758,12 @@
                 
                 if (textContent.items.length < 5 && !editorWarnedVectorPages[editorCurrentPage]) {
                     editorWarnedVectorPages[editorCurrentPage] = true;
-                    setTimeout(showVectorPdfModal, 300);
+                    const editorPanel = document.getElementById('panel-editor');
+                    if (editorPanel && editorPanel.classList.contains('active')) {
+                        setTimeout(showVectorPdfModal, 300);
+                    } else {
+                        editorPendingVectorModal = true;
+                    }
                 }
                 
                 document.getElementById('editor-page-indicator').textContent = `PAGE ${editorCurrentPage} OF ${editorTotalPages}`;
@@ -3819,7 +3892,7 @@
         let activeInlineCoords = { x: 0, y: 0 };
         let fontFamilyVal = 'Arial, Helvetica, sans-serif';
 
-        function openCanvasInlineEditor(coords, targetObj) {
+        function openCanvasInlineEditor(coords, targetObj, presetOpts) {
             commitCanvasInlineEditor();
 
             const wrapper = document.getElementById('canvas-inline-editor-wrapper');
@@ -3883,13 +3956,13 @@
                 posX = coords.x;
                 posY = coords.y - 12;
                 initText = '';
-                fontSz = 16;
+                fontSz = (presetOpts && presetOpts.fontSize) ? presetOpts.fontSize : 16;
                 fontFamilyVal = 'Arial, Helvetica, sans-serif';
                 colorVal = 'black';
                 hlVal = 'none';
                 isBld = false;
-                isCvr = true;
-                boxW = 220;
+                isCvr = (presetOpts && presetOpts.coverBg !== undefined) ? presetOpts.coverBg : false;
+                boxW = (presetOpts && presetOpts.boxW) ? presetOpts.boxW : 220;
                 deleteBtn.style.display = 'none';
             }
 
@@ -4246,7 +4319,7 @@
                         ctx.restore();
                     }
 
-                    // Draw Formatted Text Segments Sequentially
+                    // Draw Formatted Text Segments Sequentially (supports multi-line text)
                     const colorMap = {
                         red: '#ff007f',
                         blue: '#00f0ff',
@@ -4255,20 +4328,26 @@
                         black: '#000000'
                     };
                     const textColor = colorMap[annot.color] || annot.color || '#000000';
-                    let currentX = annot.x;
+                    const textLines = (annot.text || '').split('\n');
+                    const lineStep = effectiveFontSize * 1.2;
 
-                    segments.forEach(seg => {
-                        const weight = seg.isBold ? 'bold' : 'normal';
-                        ctx.font = `${weight} ${effectiveFontSize}px ${fontFam}`;
-                        ctx.fillStyle = textColor;
-                        ctx.fillText(seg.text, currentX, annot.y);
-                        currentX += ctx.measureText(seg.text).width;
+                    textLines.forEach((lineStr, lineIdx) => {
+                        const lineSegs = parseFormattedSegments(lineStr, annot.isBold);
+                        let currentX = annot.x;
+                        const lineY = annot.y + (lineIdx * lineStep);
+                        lineSegs.forEach(seg => {
+                            const weight = seg.isBold ? 'bold' : 'normal';
+                            ctx.font = `${weight} ${effectiveFontSize}px ${fontFam}`;
+                            ctx.fillStyle = textColor;
+                            ctx.fillText(seg.text, currentX, lineY);
+                            currentX += ctx.measureText(seg.text).width;
+                        });
                     });
                 } else if (annot.type === 'redact') {
                     ctx.fillStyle = '#000000';
                     ctx.fillRect(annot.x, annot.y, annot.w, annot.h);
                 } else if (annot.type === 'whiteout') {
-                    ctx.fillStyle = '#ffffff';
+                    ctx.fillStyle = annot.fillColor || '#ffffff';
                     ctx.fillRect(annot.x, annot.y, annot.w, annot.h);
                 } else if (annot.type === 'box-highlight') {
                     ctx.save();
@@ -4307,20 +4386,70 @@
                     }
                     
                     if (editorActiveTool === 'sign') {
-                        ctx.strokeStyle = 'var(--neon-cyan)';
-                        ctx.lineWidth = 1;
-                        ctx.setLineDash([3, 3]);
+                        ctx.save();
+                        ctx.strokeStyle = '#00ffcc';
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([4, 3]);
                         ctx.strokeRect(annot.x, annot.y, annot.w, annot.h);
                         ctx.setLineDash([]);
 
-                        ctx.fillStyle = 'var(--neon-cyan)';
-                        ctx.fillRect(annot.x + annot.w - 4, annot.y + annot.h - 4, 8, 8);
-                        ctx.strokeStyle = '#000';
+                        // Bottom-right resize handle
+                        ctx.fillStyle = '#00ffcc';
+                        ctx.fillRect(annot.x + annot.w - 5, annot.y + annot.h - 5, 10, 10);
+                        ctx.strokeStyle = '#000000';
                         ctx.lineWidth = 1;
-                        ctx.strokeRect(annot.x + annot.w - 4, annot.y + annot.h - 4, 8, 8);
+                        ctx.strokeRect(annot.x + annot.w - 5, annot.y + annot.h - 5, 10, 10);
+
+                        // Top-right delete handle (red circle with X)
+                        const delX = annot.x + annot.w;
+                        const delY = annot.y;
+                        ctx.beginPath();
+                        ctx.arc(delX, delY, 9, 0, Math.PI * 2);
+                        ctx.fillStyle = '#ff0055';
+                        ctx.fill();
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(delX - 3.5, delY - 3.5);
+                        ctx.lineTo(delX + 3.5, delY + 3.5);
+                        ctx.moveTo(delX + 3.5, delY - 3.5);
+                        ctx.lineTo(delX - 3.5, delY + 3.5);
+                        ctx.stroke();
+                        ctx.restore();
                     }
                 }
             });
+
+            // Live ghost preview when placing a signature
+            if (editorActiveTool === 'sign' && editorSignatureImg && editorSignatureImg.complete && editorSigHoverCoords && !editorIsDraggingSig && !editorIsResizingSig) {
+                const { w: sigW, h: sigH } = getDefaultSignatureSize(overlay.width, overlay.height);
+                const gx = Math.max(0, Math.min(overlay.width - sigW, editorSigHoverCoords.x - sigW / 2));
+                const gy = Math.max(0, Math.min(overlay.height - sigH, editorSigHoverCoords.y - sigH / 2));
+                ctx.save();
+                ctx.globalAlpha = 0.65;
+                ctx.drawImage(editorSignatureImg, gx, gy, sigW, sigH);
+                ctx.globalAlpha = 0.9;
+                ctx.strokeStyle = '#00ffcc';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(gx, gy, sigW, sigH);
+                ctx.setLineDash([]);
+                ctx.restore();
+            }
+        }
+
+        function getDefaultSignatureSize(canvasW, canvasH) {
+            const ratio = Math.max(0.4, Math.min(6, editorSignatureAspectRatio || 2.5));
+            const maxW = Math.min(180, canvasW * 0.35);
+            const maxH = Math.min(72, canvasH * 0.15);
+            let w = maxW;
+            let h = w / ratio;
+            if (h > maxH) {
+                h = maxH;
+                w = h * ratio;
+            }
+            return { w: Math.max(40, Math.round(w)), h: Math.max(20, Math.round(h)) };
         }
 
         function addAnnotation(annot) {
@@ -4386,7 +4515,10 @@
                 if (hlSet) hlSet.style.display = (tool === 'highlight') ? 'flex' : 'none';
 
                 const signSet = document.getElementById('editor-sign-settings');
-                if (signSet) signSet.style.display = (tool === 'sign') ? 'block' : 'none';
+                if (signSet) signSet.style.display = (tool === 'sign') ? 'flex' : 'none';
+
+                editorSigHoverCoords = null;
+                drawOverlayAnnotations();
 
                 if (tool === 'sign' && !editorSignatureDataUrl) {
                     openSignatureModal();
@@ -4420,9 +4552,12 @@
 
         function getMouseCoords(e) {
             const rect = overlay.getBoundingClientRect();
+            const scaleX = rect.width ? (overlay.width / rect.width) : 1;
+            const scaleY = rect.height ? (overlay.height / rect.height) : 1;
+            const pt = (e.touches && e.touches.length) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length) ? e.changedTouches[0] : e);
             return {
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top
+                x: (pt.clientX - rect.left) * scaleX,
+                y: (pt.clientY - rect.top) * scaleY
             };
         }
 
@@ -4452,12 +4587,19 @@
             
             if (editorActiveTool === 'sign') {
                 const list = editorAnnotations[editorCurrentPage] || [];
+                let clickedDeleteIdx = -1;
                 let clickedResizeIdx = -1;
                 let clickedDragIdx = -1;
                 for (let i = list.length - 1; i >= 0; i--) {
                     const annot = list[i];
                     if (annot.type === 'signature') {
-                        if (Math.abs(coords.x - (annot.x + annot.w)) <= 12 && Math.abs(coords.y - (annot.y + annot.h)) <= 12) {
+                        // Top-right delete handle
+                        if (Math.hypot(coords.x - (annot.x + annot.w), coords.y - annot.y) <= 12) {
+                            clickedDeleteIdx = i;
+                            break;
+                        }
+                        // Bottom-right resize handle
+                        if (Math.abs(coords.x - (annot.x + annot.w)) <= 14 && Math.abs(coords.y - (annot.y + annot.h)) <= 14) {
                             clickedResizeIdx = i;
                             break;
                         }
@@ -4468,27 +4610,38 @@
                     }
                 }
                 
-                if (clickedResizeIdx !== -1) {
+                if (clickedDeleteIdx !== -1) {
+                    saveEditorState();
+                    list.splice(clickedDeleteIdx, 1);
+                    drawOverlayAnnotations();
+                    playBeep(440, 0.05, 'sawtooth');
+                } else if (clickedResizeIdx !== -1) {
                     editorIsResizingSig = true;
                     editorResizingSigIndex = clickedResizeIdx;
+                    editorSigHoverCoords = null;
                     playBeep(980, 0.03, 'sine');
                 } else if (clickedDragIdx !== -1) {
                     editorIsDraggingSig = true;
                     editorDraggingSigIndex = clickedDragIdx;
+                    editorSigHoverCoords = null;
                     const annot = list[clickedDragIdx];
                     dragOffsetX = coords.x - annot.x;
                     dragOffsetY = coords.y - annot.y;
                     playBeep(920, 0.03, 'sine');
                 } else {
                     if (editorSignatureDataUrl) {
+                        const { w: sigW, h: sigH } = getDefaultSignatureSize(overlay.width, overlay.height);
+                        const px = Math.max(0, Math.min(overlay.width - sigW, coords.x - sigW / 2));
+                        const py = Math.max(0, Math.min(overlay.height - sigH, coords.y - sigH / 2));
                         addAnnotation({
                             type: 'signature',
-                            x: coords.x - 75,
-                            y: coords.y - 30,
-                            w: 150,
-                            h: 60,
+                            x: px,
+                            y: py,
+                            w: sigW,
+                            h: sigH,
                             dataUrl: editorSignatureDataUrl
                         });
+                        editorSigHoverCoords = null;
                         drawOverlayAnnotations();
                         playBeep(900, 0.05, 'sine');
                     } else {
@@ -4515,8 +4668,8 @@
                 const list = editorAnnotations[editorCurrentPage] || [];
                 const annot = list[editorDraggingSigIndex];
                 if (annot) {
-                    annot.x = coords.x - dragOffsetX;
-                    annot.y = coords.y - dragOffsetY;
+                    annot.x = Math.max(0, Math.min(overlay.width - annot.w, coords.x - dragOffsetX));
+                    annot.y = Math.max(0, Math.min(overlay.height - annot.h, coords.y - dragOffsetY));
                     drawOverlayAnnotations();
                 }
                 return;
@@ -4525,8 +4678,8 @@
                 const list = editorAnnotations[editorCurrentPage] || [];
                 const annot = list[editorResizingSigIndex];
                 if (annot) {
-                    annot.w = Math.max(30, coords.x - annot.x);
-                    annot.h = Math.max(15, coords.y - annot.y);
+                    annot.w = Math.max(30, Math.min(overlay.width - annot.x, coords.x - annot.x));
+                    annot.h = Math.max(15, Math.min(overlay.height - annot.y, coords.y - annot.y));
                     drawOverlayAnnotations();
                 }
                 return;
@@ -4557,12 +4710,17 @@
                     }
                 } else if (editorActiveTool === 'sign') {
                     const list = editorAnnotations[editorCurrentPage] || [];
+                    let hoverDelete = false;
                     let hoverResize = false;
                     let hoverDrag = false;
                     for (let i = list.length - 1; i >= 0; i--) {
                         const annot = list[i];
                         if (annot.type === 'signature') {
-                            if (Math.abs(coords.x - (annot.x + annot.w)) <= 12 && Math.abs(coords.y - (annot.y + annot.h)) <= 12) {
+                            if (Math.hypot(coords.x - (annot.x + annot.w), coords.y - annot.y) <= 12) {
+                                hoverDelete = true;
+                                break;
+                            }
+                            if (Math.abs(coords.x - (annot.x + annot.w)) <= 14 && Math.abs(coords.y - (annot.y + annot.h)) <= 14) {
                                 hoverResize = true;
                                 break;
                             }
@@ -4572,13 +4730,24 @@
                             }
                         }
                     }
-                    if (hoverResize) {
+                    if (hoverDelete) {
+                        overlay.style.cursor = 'pointer';
+                        overlay.title = 'Click to remove signature';
+                        editorSigHoverCoords = null;
+                    } else if (hoverResize) {
                         overlay.style.cursor = 'se-resize';
+                        overlay.title = 'Drag to resize signature';
+                        editorSigHoverCoords = null;
                     } else if (hoverDrag) {
                         overlay.style.cursor = 'move';
+                        overlay.title = 'Drag to move signature';
+                        editorSigHoverCoords = null;
                     } else {
                         overlay.style.cursor = 'crosshair';
+                        overlay.title = editorSignatureDataUrl ? 'Click to place signature here' : 'Click to create or upload signature';
+                        editorSigHoverCoords = editorSignatureDataUrl ? coords : null;
                     }
+                    drawOverlayAnnotations();
                 }
                 return;
             }
@@ -4659,21 +4828,61 @@
                 const w = coords.x - dragStartX;
                 const h = coords.y - dragStartY;
                 if (Math.abs(w) > 4 && Math.abs(h) > 4) {
-                    addAnnotation({
-                        type: editorActiveTool,
-                        x: Math.min(dragStartX, coords.x),
-                        y: Math.min(dragStartY, coords.y),
-                        w: Math.abs(w),
-                        h: Math.abs(h)
-                    });
+                    const boxX = Math.min(dragStartX, coords.x);
+                    const boxY = Math.min(dragStartY, coords.y);
+                    const boxW = Math.abs(w);
+                    const boxH = Math.abs(h);
+                    if (editorActiveTool === 'whiteout') {
+                        const sampled = sampleBackgroundAtCoords(boxX, boxY + boxH, boxW, boxH);
+                        addAnnotation({
+                            type: 'whiteout',
+                            x: boxX,
+                            y: boxY,
+                            w: boxW,
+                            h: boxH,
+                            fillColor: sampled ? sampled.hex : '#ffffff',
+                            fillRgbNorm: sampled ? sampled.rgbNorm : [1, 1, 1]
+                        });
+                        drawOverlayAnnotations();
+                        // Immediately open inline text editor inside erased region so user can type replacement text (or press Esc/Done blank to leave erased)
+                        const estFontSz = Math.max(10, Math.min(48, Math.round(boxH * 0.65)));
+                        openCanvasInlineEditor(
+                            { x: boxX + 2, y: boxY + Math.round(boxH * 0.78) },
+                            null,
+                            { fontSize: estFontSz, boxW: Math.max(120, Math.round(boxW)), coverBg: false }
+                        );
+                        return;
+                    } else {
+                        addAnnotation({
+                            type: 'redact',
+                            x: boxX,
+                            y: boxY,
+                            w: boxW,
+                            h: boxH
+                        });
+                    }
                 }
             }
             drawOverlayAnnotations();
         });
 
         overlay.addEventListener('mouseleave', () => {
+            let needsRedraw = false;
             if (editorIsDrawing) {
                 editorIsDrawing = false;
+                needsRedraw = true;
+            }
+            if (editorIsDraggingSig || editorIsResizingSig) {
+                editorIsDraggingSig = false;
+                editorIsResizingSig = false;
+                saveEditorState();
+                needsRedraw = true;
+            }
+            if (editorSigHoverCoords) {
+                editorSigHoverCoords = null;
+                needsRedraw = true;
+            }
+            if (needsRedraw) {
                 drawOverlayAnnotations();
             }
         });
@@ -4822,30 +5031,39 @@
                                 } catch(eIgn) {}
                             }
 
-                            // Draw Formatted Segments Sequentially onto PDF Page
-                            let currentX = xPdf;
-                            segments.forEach(seg => {
-                                const fontToUse = seg.isBold ? helveticaBoldFont : helveticaFont;
-                                page.drawText(seg.text, {
-                                    x: currentX,
-                                    y: yPdf,
-                                    size: effectiveFontSizePdf,
-                                    font: fontToUse,
-                                    color: rgb,
-                                });
+                            // Draw Formatted Segments Sequentially onto PDF Page (supports multi-line text)
+                            const textLines = (annot.text || '').split('\n');
+                            const lineStepPdf = effectiveFontSizePdf * 1.2;
+                            textLines.forEach((lineStr, lineIdx) => {
+                                const lineSegs = parseFormattedSegments(lineStr, annot.isBold);
+                                let currentX = xPdf;
+                                const lineYPdf = yPdf - (lineIdx * lineStepPdf);
+                                lineSegs.forEach(seg => {
+                                    const fontToUse = seg.isBold ? helveticaBoldFont : helveticaFont;
+                                    page.drawText(seg.text, {
+                                        x: currentX,
+                                        y: lineYPdf,
+                                        size: effectiveFontSizePdf,
+                                        font: fontToUse,
+                                        color: rgb,
+                                    });
 
-                                try {
-                                    currentX += fontToUse.widthOfTextAtSize(seg.text, effectiveFontSizePdf);
-                                } catch(eW) {
-                                    currentX += seg.text.length * effectiveFontSizePdf * 0.5;
-                                }
+                                    try {
+                                        currentX += fontToUse.widthOfTextAtSize(seg.text, effectiveFontSizePdf);
+                                    } catch(eW) {
+                                        currentX += seg.text.length * effectiveFontSizePdf * 0.5;
+                                    }
+                                });
                             });
                         } else if (annot.type === 'redact' || annot.type === 'whiteout') {
                             const xPdf = annot.x * scaleX;
                             const yPdf = (canvasSize.h - (annot.y + annot.h)) * scaleY;
                             const wPdf = annot.w * scaleX;
                             const hPdf = annot.h * scaleY;
-                            const fillRgb = annot.type === 'redact' ? PDFLib.rgb(0, 0, 0) : PDFLib.rgb(1, 1, 1);
+                            let fillRgb = annot.type === 'redact' ? PDFLib.rgb(0, 0, 0) : PDFLib.rgb(1, 1, 1);
+                            if (annot.type === 'whiteout' && annot.fillRgbNorm) {
+                                fillRgb = PDFLib.rgb(annot.fillRgbNorm[0], annot.fillRgbNorm[1], annot.fillRgbNorm[2]);
+                            }
 
                             page.drawRectangle({
                                 x: xPdf,
@@ -5460,6 +5678,68 @@
         sigCanvas.addEventListener('touchmove', drawSigStroke, { passive: false });
         sigCanvas.addEventListener('touchend', stopSigDrawing);
 
+        function trimSignatureCanvas(sourceCanvas, removeWhiteBg = true) {
+            const w = sourceCanvas.width;
+            const h = sourceCanvas.height;
+            if (!w || !h) return null;
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = w;
+            tempCanvas.height = h;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(sourceCanvas, 0, 0);
+
+            const imgData = tempCtx.getImageData(0, 0, w, h);
+            const data = imgData.data;
+
+            let minX = w, minY = h, maxX = -1, maxY = -1;
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const idx = (y * w + x) * 4;
+                    const r = data[idx];
+                    const g = data[idx + 1];
+                    const b = data[idx + 2];
+                    let a = data[idx + 3];
+
+                    if (removeWhiteBg && a > 0 && r > 220 && g > 220 && b > 220) {
+                        data[idx + 3] = 0;
+                        a = 0;
+                    }
+
+                    if (a > 15) {
+                        if (x < minX) minX = x;
+                        if (y < minY) minY = y;
+                        if (x > maxX) maxX = x;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            if (maxX < minX || maxY < minY) {
+                return null; // Empty signature
+            }
+
+            tempCtx.putImageData(imgData, 0, 0);
+            const pad = 8;
+            const cropX = Math.max(0, minX - pad);
+            const cropY = Math.max(0, minY - pad);
+            const cropW = Math.min(w - cropX, (maxX - minX + 1) + pad * 2);
+            const cropH = Math.min(h - cropY, (maxY - minY + 1) + pad * 2);
+
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = cropW;
+            outCanvas.height = cropH;
+            const outCtx = outCanvas.getContext('2d');
+            outCtx.drawImage(tempCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+            return {
+                dataUrl: outCanvas.toDataURL('image/png'),
+                width: cropW,
+                height: cropH,
+                ratio: cropW / cropH
+            };
+        }
+
         async function processUploadedSignature(file) {
             if (!file) return;
 
@@ -5477,21 +5757,15 @@
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0);
 
-                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const data = imgData.data;
-
-                        // Filter out white backgrounds to create transparent signature pngs
-                        for (let i = 0; i < data.length; i += 4) {
-                            const r = data[i];
-                            const g = data[i+1];
-                            const b = data[i+2];
-                            if (r > 230 && g > 230 && b > 230) {
-                                data[i+3] = 0;
-                            }
+                        const trimmed = trimSignatureCanvas(canvas, true);
+                        if (!trimmed) {
+                            appendLog("Uploaded signature image appears blank.", "error");
+                            showToast("Uploaded signature image appears blank.", "error");
+                            playErrorBuzz();
+                            return;
                         }
-
-                        ctx.putImageData(imgData, 0, 0);
-                        editorSignatureUploadDataUrl = canvas.toDataURL('image/png');
+                        editorSignatureUploadDataUrl = trimmed.dataUrl;
+                        editorSignatureUploadAspectRatio = trimmed.ratio;
                         previewImg.src = editorSignatureUploadDataUrl;
                         previewContainer.style.display = 'flex';
                         playBeep(880, 0.08, 'sine');
@@ -5515,21 +5789,15 @@
 
                         await page.render({ canvasContext: ctx, viewport: viewport }).promise;
 
-                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const data = imgData.data;
-
-                        // Filter out white backgrounds for PDF render too
-                        for (let i = 0; i < data.length; i += 4) {
-                            const r = data[i];
-                            const g = data[i+1];
-                            const b = data[i+2];
-                            if (r > 230 && g > 230 && b > 230) {
-                                data[i+3] = 0;
-                            }
+                        const trimmed = trimSignatureCanvas(canvas, true);
+                        if (!trimmed) {
+                            appendLog("Uploaded PDF page appears blank.", "error");
+                            showToast("Uploaded PDF page appears blank.", "error");
+                            playErrorBuzz();
+                            return;
                         }
-
-                        ctx.putImageData(imgData, 0, 0);
-                        editorSignatureUploadDataUrl = canvas.toDataURL('image/png');
+                        editorSignatureUploadDataUrl = trimmed.dataUrl;
+                        editorSignatureUploadAspectRatio = trimmed.ratio;
                         previewImg.src = editorSignatureUploadDataUrl;
                         previewContainer.style.display = 'flex';
                         playBeep(880, 0.08, 'sine');
@@ -5597,54 +5865,52 @@
 
         document.getElementById('btn-sig-apply').addEventListener('click', () => {
             if (signatureActiveTab === 'draw') {
-                const tempCanvas = document.createElement('canvas');
-                tempCanvas.width = sigCanvas.width;
-                tempCanvas.height = sigCanvas.height;
-                const tempCtx = tempCanvas.getContext('2d');
-                
-                tempCtx.drawImage(sigCanvas, 0, 0);
-                const imgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
-                const data = imgData.data;
-                
-                for (let i = 0; i < data.length; i += 4) {
-                    const r = data[i];
-                    const g = data[i+1];
-                    const b = data[i+2];
-                    if (r > 230 && g > 230 && b > 230) {
-                        data[i+3] = 0;
-                    }
+                const trimmed = trimSignatureCanvas(sigCanvas, true);
+                if (!trimmed) {
+                    appendLog("Please draw your signature first.", "error");
+                    showToast("Please draw your signature on the pad first.", "error");
+                    playErrorBuzz();
+                    return;
                 }
-                tempCtx.putImageData(imgData, 0, 0);
-                editorSignatureDataUrl = tempCanvas.toDataURL('image/png');
+                editorSignatureDataUrl = trimmed.dataUrl;
+                editorSignatureAspectRatio = trimmed.ratio;
             } else if (signatureActiveTab === 'type') {
                 const tempCanvas = document.createElement('canvas');
-                tempCanvas.width = 400;
-                tempCanvas.height = 120;
+                tempCanvas.width = 600;
+                tempCanvas.height = 140;
                 const tempCtx = tempCanvas.getContext('2d');
-                tempCtx.clearRect(0, 0, 400, 120);
+                tempCtx.clearRect(0, 0, 600, 140);
 
                 const textVal = document.getElementById('signature-type-input').value.trim() || 'John Doe';
-                tempCtx.font = `italic 50px "${sigSelectedFont}", cursive`;
-                tempCtx.fillStyle = 'black';
+                tempCtx.font = `italic 56px "${sigSelectedFont}", cursive`;
+                tempCtx.fillStyle = '#000000';
                 tempCtx.textAlign = 'center';
                 tempCtx.textBaseline = 'middle';
-                tempCtx.fillText(textVal, 200, 60);
+                tempCtx.fillText(textVal, 300, 70);
 
-                editorSignatureDataUrl = tempCanvas.toDataURL('image/png');
+                const trimmed = trimSignatureCanvas(tempCanvas, false);
+                editorSignatureDataUrl = trimmed ? trimmed.dataUrl : tempCanvas.toDataURL('image/png');
+                editorSignatureAspectRatio = trimmed ? trimmed.ratio : 3.2;
             } else if (signatureActiveTab === 'upload') {
                 if (!editorSignatureUploadDataUrl) {
                     appendLog("Please upload a signature file first.", "error");
+                    showToast("Please upload a signature image or PDF first.", "error");
                     playErrorBuzz();
                     return;
                 }
                 editorSignatureDataUrl = editorSignatureUploadDataUrl;
+                editorSignatureAspectRatio = editorSignatureUploadAspectRatio || 2.5;
             }
+
+            editorSignatureImg = new Image();
+            editorSignatureImg.src = editorSignatureDataUrl;
 
             const container = document.getElementById('editor-sig-preview-img-container');
             container.innerHTML = `<img src="${editorSignatureDataUrl}" alt="Uploaded Signature" style="max-height: 100%; max-width: 100%; object-fit: contain;">`;
 
             playSuccessChord();
             closeSignatureModal();
+            showToast('Signature ready! Move cursor over the PDF and click where you want to place it.', 'success');
             appendLog("Signature successfully loaded into active session memory.");
         });
 
