@@ -129,7 +129,7 @@
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap"></noscript>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=89">
+    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=92">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:site_name" content="Arcade Hub">
@@ -440,6 +440,15 @@
                             <button type="button" class="fs-btn" id="fs-reload-btn" title="Reload player">🔄</button>
                             <button type="button" class="fs-btn fs-exit-btn" id="fs-exit-btn" title="Exit Fullscreen">✕ <span>Exit</span></button>
                         </div>
+                    </div>
+                    <!-- Floating Center-Left/Right Previous & Next Controls (Fullscreen / Mobile Landscape) -->
+                    <div class="fs-side-transport" id="fs-side-transport" aria-label="Player Skip Controls">
+                        <button type="button" class="fs-side-btn fs-side-prev" id="fs-side-prev-btn" title="Previous video" aria-label="Previous video">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="4.5" y="5" width="2.4" height="14" rx="1"/><polygon points="19 4.5 9 12 19 19.5 19 4.5"/></svg>
+                        </button>
+                        <button type="button" class="fs-side-btn fs-side-next" id="fs-side-next-btn" title="Next video" aria-label="Next video">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><polygon points="5 4.5 15 12 5 19.5 5 4.5"/><rect x="17.1" y="5" width="2.4" height="14" rx="1"/></svg>
+                        </button>
                     </div>
                     <!-- Mini Player Draggable Header & Controls -->
                     <div class="mini-overlay-bar" id="mini-overlay-bar">
@@ -1022,7 +1031,7 @@
     <!-- Scripts -->
     <script src="shared/ambient-geo.js?v=5" defer></script>
     <script src="shared/device-experience.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=92" defer></script>
+    <script src="sonora-frontend/sonora.js?v=96" defer></script>
     <script src="shared/pwa-setup.js?v=326" defer></script>
 </body>
 </html>

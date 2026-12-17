@@ -1674,19 +1674,29 @@
 
     function playPrevious() {
         if (STATE.history.length > 1) {
-            const prev = STATE.history[1];
-            playTrack(prev);
-            showToast(`Playing previous: ${prev.title || prev.videoId}`);
-            return;
+            // Remove current video from history head so repeated Prev clicks walk backwards cleanly
+            if (STATE.history[0] && STATE.history[0].videoId === STATE.activeVideoId) {
+                STATE.history.shift();
+            }
+            const prev = STATE.history[0];
+            if (prev && prev.videoId) {
+                saveState();
+                playTrack(prev);
+                if (typeof window._syncYouTubeMobileUI === 'function') window._syncYouTubeMobileUI();
+                showToast(`Playing previous: ${prev.title || prev.videoId}`);
+                return;
+            }
         }
         const activeLib = getActiveLibrary();
         const videos = (activeLib && activeLib.videos && activeLib.videos.length) ? activeLib.videos : STATE.items;
         const currentIdx = videos.findIndex(v => v.videoId === STATE.activeVideoId);
         if (currentIdx > 0) {
             playTrack(videos[currentIdx - 1]);
+            if (typeof window._syncYouTubeMobileUI === 'function') window._syncYouTubeMobileUI();
             showToast(`Playing previous: ${videos[currentIdx - 1].title || videos[currentIdx - 1].videoId}`);
         } else if (videos.length > 0) {
             playTrack(videos[videos.length - 1]);
+            if (typeof window._syncYouTubeMobileUI === 'function') window._syncYouTubeMobileUI();
             showToast(`Playing: ${videos[videos.length - 1].title || videos[videos.length - 1].videoId}`);
         }
     }
@@ -1725,6 +1735,7 @@
         STATE.queue.push(track);
         saveState();
         renderQueue();
+        if (typeof window._syncYouTubeMobileUI === 'function') window._syncYouTubeMobileUI();
         showToast('Added to queue 🎵');
     }
 
@@ -2967,10 +2978,14 @@
                 } else if (data.event === 'infoDelivery' && data.info) {
                     if (data.info.playerState === 1) {
                         STATE.isPlaying = true;
+                        if (DOM.playerContainer) DOM.playerContainer.classList.remove('is-paused');
+                        if (typeof window._wakeSonoraFsControls === 'function') window._wakeSonoraFsControls();
                         if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
                         syncAudioDeckUI();
                     } else if (data.info.playerState === 2) {
                         STATE.isPlaying = false;
+                        if (DOM.playerContainer) DOM.playerContainer.classList.add('is-paused');
+                        if (typeof window._wakeSonoraFsControls === 'function') window._wakeSonoraFsControls(true);
                         if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
                         syncAudioDeckUI();
                     } else if (data.info.playerState === 0) {
@@ -3664,6 +3679,48 @@
         }
         if (DOM.fsNextBtn) {
             DOM.fsNextBtn.addEventListener('click', () => playNext());
+        }
+        const fsSidePrevBtn = document.getElementById('fs-side-prev-btn');
+        const fsSideNextBtn = document.getElementById('fs-side-next-btn');
+        const fsSideTransport = document.getElementById('fs-side-transport');
+        let fsIdleTimer = null;
+        const wakeFsControls = (keepOpen = false) => {
+            if (!fsSideTransport || !DOM.playerContainer) return;
+            fsSideTransport.classList.remove('is-idle');
+            DOM.playerContainer.classList.add('is-controls-visible');
+            clearTimeout(fsIdleTimer);
+            if (!keepOpen) {
+                fsIdleTimer = setTimeout(() => {
+                    fsSideTransport.classList.add('is-idle');
+                    DOM.playerContainer.classList.remove('is-controls-visible');
+                }, 3200);
+            }
+        };
+        window._wakeSonoraFsControls = wakeFsControls;
+        if (fsSidePrevBtn) {
+            fsSidePrevBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                wakeFsControls();
+                playPrevious();
+            });
+        }
+        if (fsSideNextBtn) {
+            fsSideNextBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                wakeFsControls();
+                playNext();
+            });
+        }
+        if (DOM.playerContainer) {
+            DOM.playerContainer.addEventListener('pointerdown', () => wakeFsControls(), { passive: true });
+            DOM.playerContainer.addEventListener('mousemove', () => wakeFsControls(), { passive: true });
+            DOM.playerContainer.addEventListener('mouseleave', () => {
+                if (STATE.isPlaying && fsSideTransport) {
+                    clearTimeout(fsIdleTimer);
+                    fsSideTransport.classList.add('is-idle');
+                    DOM.playerContainer.classList.remove('is-controls-visible');
+                }
+            });
         }
         if (DOM.fsReloadBtn) {
             DOM.fsReloadBtn.addEventListener('click', () => {
@@ -5291,6 +5348,60 @@
                 }
 
                 if (ytmWatchNextActive && STATE.activeVideoId) {
+                    if (Array.isArray(STATE.queue) && STATE.queue.length > 0) {
+                        const qBox = document.createElement('section');
+                        qBox.className = 'ytm-watch-queue-box';
+                        qBox.id = 'ytm-watch-queue-box';
+
+                        const qHdr = document.createElement('div');
+                        qHdr.className = 'ytm-watch-queue-hdr';
+                        qHdr.innerHTML = `
+                            <span class="ytm-watch-queue-title">Next in Queue (${STATE.queue.length})</span>
+                            <button type="button" class="ytm-watch-queue-clear">Clear</button>
+                        `;
+                        qHdr.querySelector('.ytm-watch-queue-clear').addEventListener('click', () => {
+                            STATE.queue = [];
+                            saveState();
+                            renderAll();
+                            showToast('Queue cleared');
+                        });
+                        qBox.appendChild(qHdr);
+
+                        STATE.queue.forEach((qt, qIdx) => {
+                            if (!qt || !qt.videoId) return;
+                            const thumb = getPrimaryThumbnail(qt);
+                            const row = document.createElement('div');
+                            row.className = 'ytm-watch-queue-row';
+                            row.innerHTML = `
+                                <div class="ytm-wq-thumb-wrap">
+                                    <img src="${escapeHtml(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                                    <span class="ytm-wq-pos">#${qIdx + 1}</span>
+                                </div>
+                                <div class="ytm-wq-meta">
+                                    <div class="ytm-wq-name">${escapeHtml(qt.title || qt.videoId)}</div>
+                                    <div class="ytm-wq-sub">${escapeHtml(qt.channel || qt.category || 'Queued')}</div>
+                                </div>
+                                <button type="button" class="ytm-wq-remove" title="Remove from queue" aria-label="Remove from queue">✕</button>
+                            `;
+                            attachThumbnailFallback(row.querySelector('img'), qt.videoId);
+                            row.addEventListener('click', (e) => {
+                                if (e.target.closest('.ytm-wq-remove')) return;
+                                STATE.queue = STATE.queue.filter(x => x && x.videoId !== qt.videoId);
+                                saveState();
+                                selectAndPlayInYtm(qt, false);
+                            });
+                            row.querySelector('.ytm-wq-remove').addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                STATE.queue = STATE.queue.filter(x => x && x.videoId !== qt.videoId);
+                                saveState();
+                                renderAll();
+                                showToast('Removed from queue');
+                            });
+                            qBox.appendChild(row);
+                        });
+                        feedEl.appendChild(qBox);
+                    }
+
                     if (ytmActivePlaylist.playlistId) {
                         const curIdx = ytmActivePlaylist.items.findIndex(x => x && x.videoId === STATE.activeVideoId);
                         const plHdr = document.createElement('div');
