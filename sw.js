@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-cache-v435';
+const CACHE_NAME = 'arcade-hub-cache-v439';
 const CORE_ASSETS = [
     'index.html',
     'hub-style.css',
