@@ -1,10 +1,10 @@
-const CACHE_VERSION = 'clipdeck-shell-v8';
+const CACHE_VERSION = 'clipdeck-shell-v9';
 
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/css/clipdeck.css?v=8',
+  '/css/clipdeck.css?v=9',
   '/js/icons.js',
   '/js/utils.js',
   '/js/filters.js',
