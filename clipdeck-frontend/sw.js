@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'clipdeck-shell-v9';
+const CACHE_VERSION = 'clipdeck-shell-v10';
 
 const APP_SHELL_ASSETS = [
   '/',
@@ -18,7 +18,7 @@ const APP_SHELL_ASSETS = [
   '/js/video-editor.js',
   '/js/photo-editor.js',
   '/js/collage.js',
-  '/js/app.js?v=8',
+  '/js/app.js?v=9',
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];

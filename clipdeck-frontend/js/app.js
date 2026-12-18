@@ -16,10 +16,40 @@ const MODE_TITLES = {
   collage: 'Collage'
 };
 
+function hasUnsavedWork() {
+  const v = store.getProject('video');
+  const p = store.getProject('photo');
+  const c = store.getProject('collage');
+  return Boolean(v?.clips?.length || p?.mediaId || c?.cells?.some((cell) => cell?.mediaId));
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
+
+  let reloading = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+
+  // Auto-refresh cleanly when a newer Service Worker takes control (without losing active edits)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    if (hasUnsavedWork()) {
+      showToast('ClipDeck updated — refresh after saving to load new version', 3600);
+      return;
+    }
+    reloading = true;
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
+      // Proactively check for fresh deploys on open and whenever the PWA returns to foreground
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          reg.update().catch(() => {});
+        }
+      });
+    }).catch((err) => {
       console.warn('[ClipDeck] SW registration skipped:', err?.message || err);
     });
   });
