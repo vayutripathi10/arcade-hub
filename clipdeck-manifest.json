@@ -1,0 +1,39 @@
+{
+  "id": "/clipdeck",
+  "name": "ClipDeck Editor",
+  "short_name": "ClipDeck",
+  "description": "Mobile-first dark-mode Video Maker, Photo Editor, and Grid & Freestyle Collage Studio. 100% client-side with zero uploads and zero watermarks.",
+  "start_url": "/clipdeck",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F0F12",
+  "theme_color": "#0F0F12",
+  "categories": ["photo", "video", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "clipdeck-frontend/icons/icon-192.png?v=8",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "clipdeck-frontend/icons/icon-192.png?v=8",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "clipdeck-frontend/icons/icon-512.png?v=8",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "clipdeck-frontend/icons/icon-512.png?v=8",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

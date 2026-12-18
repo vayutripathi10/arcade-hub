@@ -21,6 +21,12 @@
 /sonora-frontend/*
   Cache-Control: public, max-age=0, must-revalidate
 
+/clipdeck
+  Cache-Control: public, max-age=0, must-revalidate
+
+/clipdeck-frontend/*
+  Cache-Control: public, max-age=0, must-revalidate
+
 /shared/*.js
   Cache-Control: public, max-age=0, must-revalidate
 

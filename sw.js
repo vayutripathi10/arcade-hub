@@ -1,10 +1,13 @@
-const CACHE_NAME = 'arcade-hub-cache-v439';
+const CACHE_NAME = 'arcade-hub-cache-v440';
 const CORE_ASSETS = [
     'index.html',
     'hub-style.css',
     'sonora.html',
     'sonora-frontend/sonora.css',
     'sonora-frontend/sonora.js',
+    'clipdeck.html',
+    'clipdeck-manifest.json',
+    'clipdeck-frontend/icons/icon-192.png',
     'contact.html',
     'favicon.png',
     'icon-192.png',
@@ -174,7 +177,7 @@ function matchCache(request) {
                 if (fileRes) return fileRes;
 
                 // Check for direct clean URL routes
-                const cleanRoots = ['about', 'achievements', 'contact', 'privacy', 'tos', 'updates', 'retro-hub', 'blog', 'pdf-tools', 'utility-hub', 'sonora'];
+                const cleanRoots = ['about', 'achievements', 'contact', 'privacy', 'tos', 'updates', 'retro-hub', 'blog', 'pdf-tools', 'utility-hub', 'sonora', 'clipdeck'];
                 if (cleanRoots.includes(page)) {
                     return caches.match(page + '.html');
                 }
@@ -199,8 +202,11 @@ function matchCache(request) {
 self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
 
-    // Only handle HTTP/HTTPS (ignore chrome-extension, file://, etc.)
+    // Only handle HTTP/HTTPS (ignore blob:, data:, chrome-extension, file://, etc.)
     if (!url.protocol.startsWith('http')) return;
+
+    // Never intercept byte-range or local video/audio media streams (needed for ClipDeck/Sonora)
+    if (e.request.headers.has('range') || e.request.destination === 'video' || e.request.destination === 'audio') return;
 
     // Bypass service worker for CDN assets and local background remover model chunks
     if (
