@@ -40,6 +40,12 @@
     <priority>0.95</priority>
   </url>
   <url>
+    <loc>https://arcadehubplay.com/clipdeck</loc>
+    <lastmod>2026-12-18</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
     <loc>https://arcadehubplay.com/tos</loc>
     <changefreq>yearly</changefreq>
     <priority>0.5</priority>

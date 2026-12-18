@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0F0F12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ClipDeck">
+  <meta name="description" content="ClipDeck Editor — Mobile-first dark-mode Video Maker, Photo Editor, and Grid & Freestyle Collage Studio. 100% client-side, zero uploads, zero watermarks.">
+  <title>ClipDeck Editor</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=8">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png?v=8">
+  <link rel="stylesheet" href="/css/clipdeck.css?v=9">
+  <style>
+    /* Instant 0ms inline splash screen — flat Material dark #0F0F12 with moving icon-matched text */
+    #cd-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #0F0F12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 24px;
+      overflow: hidden;
+      transition: opacity 0.38s ease, visibility 0.38s ease;
+    }
+    #cd-splash.is-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .cd-sp-icon-wrap {
+      width: 102px;
+      height: 102px;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid #2F2E52;
+      animation: cdSpIconIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both, cdSpFloat 2.4s ease-in-out 0.65s infinite;
+    }
+    .cd-sp-icon-wrap img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .cd-sp-brand {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #F3F4F6;
+      animation: cdSpTitleSlide 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+    }
+    .cd-sp-brand span {
+      color: #0EA8CC;
+    }
+    .cd-sp-words {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .cd-sp-word {
+      display: inline-block;
+      opacity: 0;
+      animation: cdSpWordGlide 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .cd-sp-word.w-video { color: #EC3B5A; animation-delay: 0.22s; }
+    .cd-sp-word.w-photo { color: #E7C222; animation-delay: 0.42s; }
+    .cd-sp-word.w-collage { color: #0EA8CC; animation-delay: 0.62s; }
+    .cd-sp-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #525266;
+      opacity: 0;
+      animation: cdSpFadeIn 0.4s ease 0.45s forwards;
+    }
+    .cd-sp-marquee-wrap {
+      width: 240px;
+      overflow: hidden;
+      border-top: 1px solid #242430;
+      border-bottom: 1px solid #242430;
+      padding: 6px 0;
+      mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+    }
+    .cd-sp-marquee-track {
+      display: inline-flex;
+      gap: 24px;
+      white-space: nowrap;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: #A1A1B2;
+      animation: cdSpMarquee 6.5s linear infinite;
+    }
+    .cd-sp-bar {
+      width: 156px;
+      height: 3px;
+      border-radius: 2px;
+      background: #1C1C24;
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .cd-sp-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #EC3B5A, #E7C222, #0EA8CC);
+      animation: cdSpBarLoad 1.95s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    @keyframes cdSpIconIn {
+      0% { opacity: 0; transform: scale(0.76) translateY(14px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes cdSpFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    @keyframes cdSpTitleSlide {
+      0% { opacity: 0; transform: translateX(-22px); letter-spacing: 0.08em; }
+      100% { opacity: 1; transform: translateX(0); letter-spacing: -0.02em; }
+    }
+    @keyframes cdSpWordGlide {
+      0% { opacity: 0; transform: translateX(28px); }
+      35% { opacity: 1; transform: translateX(0); }
+      80% { opacity: 1; transform: translateX(-4px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes cdSpFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes cdSpMarquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    @keyframes cdSpBarLoad {
+      0% { width: 0%; }
+      100% { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Inline Animated Loading Splash -->
+  <div id="cd-splash" role="status" aria-label="Loading ClipDeck">
+    <div class="cd-sp-icon-wrap">
+      <img src="/icons/icon-192.png?v=8" alt="ClipDeck Icon">
+    </div>
+    <div class="cd-sp-brand">Clip<span>Deck</span></div>
+    <div class="cd-sp-words">
+      <span class="cd-sp-word w-video">Video</span>
+      <span class="cd-sp-dot"></span>
+      <span class="cd-sp-word w-photo">Photo</span>
+      <span class="cd-sp-dot"></span>
+      <span class="cd-sp-word w-collage">Collage</span>
+    </div>
+    <div class="cd-sp-marquee-wrap" aria-hidden="true">
+      <div class="cd-sp-marquee-track">
+        <span>CLIPDECK &mdash; VIDEO &middot; PHOTO &middot; COLLAGE</span>
+        <span>100% ON-DEVICE &middot; ZERO WATERMARKS</span>
+        <span>CLIPDECK &mdash; VIDEO &middot; PHOTO &middot; COLLAGE</span>
+        <span>100% ON-DEVICE &middot; ZERO WATERMARKS</span>
+      </div>
+    </div>
+    <div class="cd-sp-bar"><div class="cd-sp-bar-fill"></div></div>
+  </div>
+  <div class="desktop-viewport">
+    <div class="app-shell" id="app-shell">
+      <!-- ============================================================
+           HOME SCREEN (3 CARDS: VIDEO, PHOTO, COLLAGE)
+           ============================================================ -->
+      <section class="home-screen is-active" id="screen-home" aria-label="ClipDeck Home">
+        <div class="home-topbar">
+          <div class="brand-mark">
+            <a href="/" class="icon-btn home-hub-btn" id="btn-arcade-home" title="Back to Arcade Hub" aria-label="Back to Arcade Hub">
+              <span class="cd-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg></span>
+            </a>
+            <span class="brand-badge"><img src="/icons/icon-192.png?v=8" alt="ClipDeck"></span>
+            <div>
+              <div class="brand-title">ClipDeck</div>
+              <div class="brand-sub">On-Device Studio &middot; Zero Watermarks</div>
+            </div>
+          </div>
+          <span class="home-local-pill">Private &middot; Offline</span>
+        </div>
+
+        <div class="home-content">
+          <div class="home-section-label">CREATE NEW</div>
+          <div class="home-card-panel" role="group" aria-label="Create New Project">
+            <button type="button" class="home-card" data-open-mode="video" id="home-card-video">
+              <span class="home-card-circle is-video" id="home-ico-video"></span>
+              <span class="home-card-label">Video</span>
+            </button>
+            <button type="button" class="home-card" data-open-mode="photo" id="home-card-photo">
+              <span class="home-card-circle is-photo" id="home-ico-photo"></span>
+              <span class="home-card-label">Photo</span>
+            </button>
+            <button type="button" class="home-card" data-open-mode="collage" id="home-card-collage">
+              <span class="home-card-circle is-collage" id="home-ico-collage"></span>
+              <span class="home-card-label">Collage</span>
+            </button>
+          </div>
+
+          <div class="home-section-label">BUILT-IN STUDIO TOOLS</div>
+          <div class="home-info-grid">
+            <div class="home-info-tile">
+              <strong>Video Maker</strong>
+              <span>Up to 5:00 &middot; Trim, Split, Speed, Crop, Reverse, PIP, HD &amp; Compress</span>
+            </div>
+            <div class="home-info-tile">
+              <strong>Photo Editor</strong>
+              <span>10 Shared Filters, 6 Adjust Sliders, Crop, HD Enhancer &amp; Mark Remover</span>
+            </div>
+            <div class="home-info-tile">
+              <strong>Grid &amp; Freestyle</strong>
+              <span>2&ndash;9 Photos, Multi-Ratio Grids, Free Drag Cards, Borders &amp; Shadows</span>
+            </div>
+          </div>
+        </div>
+
+        <footer class="home-footer">
+          100% client-side processing &middot; No sign-up &middot; Files never leave your device
+        </footer>
+      </section>
+
+      <!-- ============================================================
+           EDITOR TOP HEADER (SHOWN INSIDE VIDEO / PHOTO / COLLAGE)
+           ============================================================ -->
+      <header class="app-header is-hidden" id="editor-header">
+        <div class="header-top-row">
+          <div class="header-left-group">
+            <button type="button" class="icon-btn" id="btn-back-home" title="Back to Home" aria-label="Back to Home"></button>
+            <span class="editor-mode-title" id="editor-mode-title">Video Maker</span>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>
+            <button type="button" class="icon-btn" id="btn-redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled></button>
+            <button type="button" class="btn-primary-sm" id="btn-export-open" aria-label="Export">
+              <span id="btn-export-ico"></span>
+              <span>Export</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- ============================================================
+           PERSISTENT TEXT INPUT DOCK (NEVER REMOUNTED ON KEYSTROKES)
+           Lives outside all mode inspectors, timelines, and canvases so
+           typing or tapping/holding Backspace NEVER closes mobile keyboard.
+           ============================================================ -->
+      <div class="persistent-text-bar is-hidden" id="persistent-text-bar">
+        <span class="persistent-text-label" id="cd-stable-text-label">Edit Text</span>
+        <input
+          type="text"
+          id="cd-stable-text-input"
+          class="field-input persistent-text-input"
+          placeholder="Type overlay text..."
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+        >
+        <button type="button" class="mini-pill-btn is-active" id="cd-stable-text-done">Done</button>
+      </div>
+
+      <!-- ============================================================
+           MODE 1: VIDEO MAKER (MAX 5:00 / 300s)
+           ============================================================ -->
+      <main class="mode-view" id="mode-video" aria-label="Video Maker">
+        <div class="limit-banner is-hidden" id="ve-limit-banner" role="alert"></div>
+
+        <div class="stage-wrap" id="ve-stage-wrap">
+          <span class="stage-pill-badge" id="ve-stage-badge">9:16 &middot; 1080p</span>
+          <div class="canvas-frame" id="ve-canvas-frame">
+            <div class="ve-hw-stage is-hidden" id="ve-hw-stage" aria-hidden="true"></div>
+            <canvas id="ve-canvas"></canvas>
+          </div>
+          <div class="stage-mode-hint is-hidden" id="ve-stage-hint"></div>
+          <div class="stage-empty-overlay" id="ve-empty-state">
+            <div class="empty-title">Video Maker (Max 5:00)</div>
+            <div class="empty-sub">Import local videos, photos, or a blank segment. Edit with shared filters, PIP, reverse, HD enhancer, and mark remover.</div>
+            <div class="empty-btn-row">
+              <button type="button" class="btn-surface is-accent" id="ve-empty-import-media">Import Video / Photo</button>
+              <button type="button" class="btn-surface" id="ve-empty-add-blank">Blank 3s</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playback Transport & Live Preview Speed -->
+        <div class="transport-bar">
+          <div class="transport-left">
+            <button type="button" class="play-toggle-btn" id="ve-play-btn" aria-label="Play or Pause"></button>
+            <div class="timecode" id="ve-timecode">00:00.0 <span>/ 00:00.0 (5:00 max)</span></div>
+          </div>
+          <div class="transport-right">
+            <button type="button" class="mini-pill-btn" id="ve-preview-speed-btn" title="Live preview playback speed">1x</button>
+            <button type="button" class="mini-pill-btn" id="ve-zoom-out" aria-label="Zoom out timeline"></button>
+            <button type="button" class="mini-pill-btn" id="ve-zoom-in" aria-label="Zoom in timeline"></button>
+            <button type="button" class="mini-pill-btn" id="ve-add-clip-btn" aria-label="Add media clip">+ Clip</button>
+          </div>
+        </div>
+
+        <!-- Horizontal Timeline with Fixed Center Playhead -->
+        <section class="timeline-section" id="ve-timeline-section" aria-label="Video Timeline">
+          <div class="timeline-playhead" aria-hidden="true"></div>
+          <div class="timeline-viewport" id="ve-timeline-viewport">
+            <div class="timeline-canvas-inner" id="ve-timeline-inner">
+              <div class="timeline-ruler" id="ve-timeline-ruler"></div>
+              <div class="timeline-tracks" id="ve-timeline-tracks">
+                <div class="track-row track-row-video" id="ve-track-video"></div>
+                <div class="track-row track-row-overlay" id="ve-track-overlays"></div>
+                <div class="track-row track-row-audio" id="ve-track-audio"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dynamic Tool Inspector Sheet -->
+        <section class="inspector-sheet is-collapsed" id="ve-inspector" aria-label="Video Tool Inspector">
+          <div class="inspector-header">
+            <div class="inspector-title" id="ve-inspector-title">Inspector</div>
+            <button type="button" class="icon-btn" id="ve-inspector-close" aria-label="Close Inspector"></button>
+          </div>
+          <div class="inspector-body" id="ve-inspector-body"></div>
+        </section>
+
+        <!-- Immediate Shared 10-Filter Strip -->
+        <div class="shared-filter-strip" id="ve-filter-strip" aria-label="Video Filters"></div>
+
+        <!-- Bottom Tool Dock -->
+        <nav class="tool-dock" id="ve-tool-dock" aria-label="Video Maker Tools"></nav>
+      </main>
+
+      <!-- ============================================================
+           MODE 2: PHOTO EDITOR
+           ============================================================ -->
+      <section class="mode-view" id="mode-photo" aria-label="Photo Editor">
+        <div class="stage-wrap" id="pe-stage-wrap">
+          <span class="stage-pill-badge" id="pe-stage-badge">4:5</span>
+          <div class="canvas-frame" id="pe-canvas-frame">
+            <canvas id="pe-canvas"></canvas>
+          </div>
+          <div class="stage-mode-hint is-hidden" id="pe-stage-hint"></div>
+          <div class="stage-empty-overlay" id="pe-empty-state">
+            <div class="empty-title">Photo Editor</div>
+            <div class="empty-sub">Import a local photo to apply shared filters, adjustments, crop, HD quality enhancer, mark remover, text, and stickers.</div>
+            <div class="empty-btn-row">
+              <button type="button" class="btn-surface is-accent" id="pe-empty-import">Import Photo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-panel-fixed" id="pe-panel">
+          <div class="sub-panel-body" id="pe-inspector-body"></div>
+        </div>
+
+        <!-- Immediate Shared 10-Filter Strip -->
+        <div class="shared-filter-strip" id="pe-filter-strip" aria-label="Photo Filters"></div>
+
+        <nav class="tool-dock" id="pe-tool-dock" aria-label="Photo Editor Tools"></nav>
+      </section>
+
+      <!-- ============================================================
+           MODE 3: COLLAGE MAKER (GRID + FREESTYLE)
+           ============================================================ -->
+      <section class="mode-view" id="mode-collage" aria-label="Collage Maker">
+        <div class="stage-wrap" id="co-stage-wrap">
+          <span class="stage-pill-badge" id="co-stage-badge">4 Grid &middot; 1:1</span>
+          <div class="canvas-frame" id="co-canvas-frame">
+            <canvas id="co-canvas"></canvas>
+          </div>
+          <div class="stage-mode-hint is-hidden" id="co-stage-hint"></div>
+          <div class="stage-empty-overlay" id="co-empty-state">
+            <div class="empty-title">Grid &amp; Freestyle Collage</div>
+            <div class="empty-sub">Import 2 to 9 photos for classic multi-ratio grids or freeform draggable cards with borders, shadows, filters, HD enhance, and mark remover.</div>
+            <div class="empty-btn-row">
+              <button type="button" class="btn-surface is-accent" id="co-empty-import">Import 2&ndash;9 Photos</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-panel-fixed" id="co-panel">
+          <div class="sub-panel-body" id="co-inspector-body"></div>
+        </div>
+
+        <!-- Immediate Shared 10-Filter Strip -->
+        <div class="shared-filter-strip" id="co-filter-strip" aria-label="Collage Filters"></div>
+
+        <nav class="tool-dock" id="co-tool-dock" aria-label="Collage Tools"></nav>
+      </section>
+
+      <!-- ============================================================
+           SHARED EXPORT & SHARE MODAL SHEET
+           ============================================================ -->
+      <div class="modal-backdrop is-hidden" id="export-modal" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <div class="modal-title" id="export-modal-title">Export Project</div>
+            <button type="button" class="icon-btn" id="export-modal-close" aria-label="Close Export Sheet"></button>
+          </div>
+          <div id="export-modal-body"></div>
+        </div>
+      </div>
+
+      <!-- Toast Feedback -->
+      <div class="toast-bar" id="cd-toast" role="status" aria-live="polite"></div>
+
+      <!-- Hidden File Inputs -->
+      <input type="file" id="input-ve-media" accept="video/*,image/*" multiple class="sr-only">
+      <input type="file" id="input-ve-pip" accept="video/*,image/*" class="sr-only">
+      <input type="file" id="input-ve-audio" accept="audio/*" class="sr-only">
+      <input type="file" id="input-ve-sticker" accept="image/*" class="sr-only">
+      <input type="file" id="input-pe-photo" accept="image/*" class="sr-only">
+      <input type="file" id="input-pe-sticker" accept="image/*" class="sr-only">
+      <input type="file" id="input-co-photos" accept="image/*" multiple class="sr-only">
+      <input type="file" id="input-co-replace" accept="image/*" class="sr-only">
+      <input type="file" id="input-co-sticker" accept="image/*" class="sr-only">
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js?v=8"></script>
+</body>
+</html>
