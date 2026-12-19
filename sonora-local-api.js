@@ -128,14 +128,125 @@ function extractVideosFromHtml(html, limit = 15, includePlaylists = false) {
             }
             return;
         }
-        if (includePlaylists && node.lockupViewModel) {
+        if (node.lockupViewModel) {
             const item = extractLockupItem(node.lockupViewModel);
-            if (item) {
+            if (item && (includePlaylists || !item.isPlaylist)) {
                 const key = item.isPlaylist ? `pl:${item.playlistId}` : item.videoId;
                 if (!seen.has(key)) {
                     seen.add(key);
                     results.push(item);
                 }
+            }
+            return;
+        }
+        if (Array.isArray(node)) {
+            for (const item of node) walk(item);
+        } else {
+            for (const key of Object.keys(node)) walk(node[key]);
+        }
+    }
+
+    walk(data);
+    return results;
+}
+
+function parseDurationToSeconds(dur) {
+    if (!dur || typeof dur !== 'string') return 0;
+    const parts = dur.trim().split(':').map(n => parseInt(n, 10));
+    if (parts.some(n => !Number.isFinite(n))) return 0;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return 0;
+}
+
+function extractShortsFromHtml(html, limit = 24, fallbackTag = 'Shorts') {
+    const m = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+    if (!m) return [];
+    let data;
+    try { data = JSON.parse(m[1]); } catch { return []; }
+    const results = [];
+    const seen = new Set();
+
+    function pushShort(item) {
+        if (!item || !item.videoId || !/^[a-zA-Z0-9_-]{11}$/.test(item.videoId)) return;
+        if (seen.has(item.videoId) || results.length >= limit) return;
+        seen.add(item.videoId);
+        results.push({
+            isShort: true,
+            isPlaylist: false,
+            videoId: item.videoId,
+            title: String(item.title || `Short (${item.videoId})`).trim(),
+            channel: String(item.channel || 'YouTube Shorts').trim(),
+            views: String(item.views || '').trim(),
+            published: String(item.published || '').trim(),
+            duration: 'Shorts',
+            category: fallbackTag || 'Shorts',
+            thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/oar2.jpg`
+        });
+    }
+
+    function walk(node) {
+        if (!node || typeof node !== 'object' || results.length >= limit) return;
+        if (node.shortsLockupViewModel) {
+            const s = node.shortsLockupViewModel;
+            const ep = s.onTap && s.onTap.innertubeCommand && s.onTap.innertubeCommand.reelWatchEndpoint;
+            const entityMatch = typeof s.entityId === 'string' ? s.entityId.match(/([a-zA-Z0-9_-]{11})$/) : null;
+            const videoId = (ep && ep.videoId) || (entityMatch && entityMatch[1]) || '';
+            const om = s.overlayMetadata || {};
+            const title = (om.primaryText && om.primaryText.content)
+                || (typeof s.accessibilityText === 'string' ? s.accessibilityText.replace(/,\s*[\d.,]+\s*(?:thousand|million|billion|K|M|B)?\s*views.*$/i, '').trim() : '')
+                || '';
+            const metaLine = (om.secondaryText && om.secondaryText.content)
+                || (om.secondRow && Array.isArray(om.secondRow.metadataParts) && om.secondRow.metadataParts[0] && om.secondRow.metadataParts[0].text && om.secondRow.metadataParts[0].text.content)
+                || '';
+            const metaParts = metaLine ? metaLine.split(/\s*[·•]\s*/).filter(Boolean) : [];
+            const views = metaParts.find(p => /view/i.test(p)) || metaParts[0] || '';
+            const published = metaParts.find(p => /ago/i.test(p)) || '';
+            const tvmSources = s.thumbnailViewModel && s.thumbnailViewModel.thumbnailViewModel && s.thumbnailViewModel.thumbnailViewModel.image && Array.isArray(s.thumbnailViewModel.thumbnailViewModel.image.sources)
+                ? s.thumbnailViewModel.thumbnailViewModel.image.sources : [];
+            const epThumbs = ep && ep.thumbnail && Array.isArray(ep.thumbnail.thumbnails) ? ep.thumbnail.thumbnails : [];
+            const thumbUrl = (tvmSources[0] && tvmSources[0].url)
+                || (epThumbs[0] && epThumbs[0].url)
+                || (videoId ? `https://i.ytimg.com/vi/${videoId}/oar2.jpg` : '');
+            const handleMatch = title.match(/@([A-Za-z0-9_.-]{2,30})/);
+            pushShort({
+                videoId,
+                title,
+                channel: handleMatch ? `@${handleMatch[1]}` : 'YouTube Shorts',
+                views,
+                published,
+                thumbnail: thumbUrl
+            });
+            return;
+        }
+        if (node.reelItemRenderer && node.reelItemRenderer.videoId) {
+            const r = node.reelItemRenderer;
+            const thumbs = r.thumbnail && Array.isArray(r.thumbnail.thumbnails) ? r.thumbnail.thumbnails : [];
+            pushShort({
+                videoId: r.videoId,
+                title: (r.headline && r.headline.simpleText) || '',
+                channel: 'YouTube Shorts',
+                views: (r.viewCountText && r.viewCountText.simpleText) || '',
+                published: '',
+                thumbnail: (thumbs[thumbs.length - 1] && thumbs[thumbs.length - 1].url) || `https://i.ytimg.com/vi/${r.videoId}/oar2.jpg`
+            });
+            return;
+        }
+        if (node.videoRenderer && node.videoRenderer.videoId) {
+            const v = node.videoRenderer;
+            const hasReel = !!(v.navigationEndpoint && v.navigationEndpoint.reelWatchEndpoint);
+            const durText = (v.lengthText && v.lengthText.simpleText) || '';
+            const secs = parseDurationToSeconds(durText);
+            const title = (v.title && v.title.runs ? v.title.runs.map(r => r.text).join('') : '') || '';
+            if (hasReel || (secs > 0 && secs <= 65) || /#shorts?\b/i.test(title)) {
+                pushShort({
+                    videoId: v.videoId,
+                    title,
+                    channel: (v.ownerText && v.ownerText.runs && v.ownerText.runs[0] ? v.ownerText.runs[0].text : '') || 'YouTube Shorts',
+                    views: (v.shortViewCountText && v.shortViewCountText.simpleText) || (v.viewCountText && v.viewCountText.simpleText) || '',
+                    published: (v.publishedTimeText && v.publishedTimeText.simpleText) || '',
+                    thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
+                });
             }
             return;
         }
@@ -299,18 +410,110 @@ const HOME_MIX_TOPICS = [
     { key: 'ayurveda', tag: 'Ayurveda' }
 ];
 
-async function fetchCategoryItems(category, region, limit = 14) {
-    const cacheKey = `${category}:${region}`;
+const CATEGORY_PAGE_QUERIES = {
+    music: [
+        'latest bollywood punjabi hit songs 2026',
+        'arijit singh shreya ghoshal romantic hindi songs',
+        'trending indie pop acoustic english hits 2026',
+        'evergreen retro bollywood lofi chill songs'
+    ],
+    live: [
+        'lofi music live stream india news live',
+        'india breaking news live tv 24x7 stream',
+        'chill lofi hip hop study beats radio live',
+        'live music concert acoustic gaming stream india'
+    ],
+    podcast: [
+        'best hindi english podcasts interviews 2026',
+        'business startup tech podcast india full episode',
+        'comedy storytelling talk show podcast hindi',
+        'health psychology mindset podcast interviews'
+    ],
+    subs: [
+        'T-Series Sony Music India Tips Official latest songs 2026',
+        'top indian youtube creators tech comedy vlogs latest',
+        'popular science finance education channels india 2026',
+        'trending music labels indie artists new releases'
+    ]
+};
+
+const SHORTS_PAGE_QUERIES = [
+    'trending shorts india 2026 #shorts',
+    'viral music songs dance #shorts india',
+    'comedy funny stand up #shorts india 2026',
+    'cricket sports highlights #shorts trending',
+    'ai tech gadgets facts #shorts 2026',
+    'bollywood movie scenes dialogues #shorts',
+    'fitness workout yoga health tips #shorts',
+    'business stock market motivation facts #shorts'
+];
+
+async function fetchShortsItems(region, page = 1, topic = '', limit = 24) {
+    const safePage = Math.max(1, Math.min(8, page || 1));
+    const cleanTopic = String(topic || '').replace(/[^a-zA-Z0-9 &\-\u0900-\u097F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48);
+    const cacheKey = `shorts:${region}:${cleanTopic.toLowerCase() || 'mix'}:p${safePage}`;
+    const cached = feedCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts) < TRENDING_TTL_MS) {
+        return cached.items;
+    }
+
+    const suffixes = ['#shorts', '#shorts trending', '#shorts viral 2026', '#shorts latest', '#shorts highlights', '#shorts best', '#shorts top', '#shorts clips'];
+    const primaryQ = cleanTopic
+        ? `${cleanTopic} ${suffixes[(safePage - 1) % suffixes.length]}`
+        : SHORTS_PAGE_QUERIES[(safePage - 1) % SHORTS_PAGE_QUERIES.length];
+
+    let items = [];
+    try {
+        const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(primaryQ)}`, { headers: HEADERS });
+        const html = await ytRes.text();
+        items = extractShortsFromHtml(html, limit, cleanTopic || 'Shorts');
+    } catch {}
+
+    if (items.length < 10) {
+        try {
+            const fallbackQ = SHORTS_PAGE_QUERIES[(safePage + 1) % SHORTS_PAGE_QUERIES.length];
+            const ytRes2 = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(fallbackQ)}`, { headers: HEADERS });
+            const html2 = await ytRes2.text();
+            const extra = extractShortsFromHtml(html2, limit, cleanTopic || 'Shorts');
+            const seen = new Set(items.map(x => x.videoId));
+            for (const x of extra) {
+                if (!seen.has(x.videoId)) {
+                    seen.add(x.videoId);
+                    items.push(x);
+                    if (items.length >= limit) break;
+                }
+            }
+        } catch {}
+    }
+
+    feedCache.set(cacheKey, { ts: Date.now(), items });
+    return items;
+}
+
+function getCategoryQueryForPage(category, page = 1) {
+    const list = CATEGORY_PAGE_QUERIES[category];
+    if (Array.isArray(list) && list.length) {
+        return list[(Math.max(1, page) - 1) % list.length];
+    }
+    const base = CATEGORY_QUERIES[category] || CATEGORY_QUERIES.trending;
+    if (page <= 1) return base;
+    const suffixes = ['', ' latest', ' top hits', ' popular'];
+    return `${base}${suffixes[(page - 1) % suffixes.length]}`;
+}
+
+async function fetchCategoryItems(category, region, limit = 14, page = 1) {
+    const safePage = Math.max(1, Math.min(4, page || 1));
+    const cacheKey = `${category}:${region}:p${safePage}`;
     const cached = feedCache.get(cacheKey);
     if (cached && (Date.now() - cached.ts) < TRENDING_TTL_MS) {
         return cached.items;
     }
     let items = null;
-    if (process.env.YT_API_KEY && (category === 'trending' || category === 'music')) {
+    if (safePage === 1 && process.env.YT_API_KEY && (category === 'trending' || category === 'music')) {
         items = await fetchTrendingFromYouTubeApi(process.env.YT_API_KEY, region);
     }
     if (!items || !items.length) {
-        const q = CATEGORY_QUERIES[category] || CATEGORY_QUERIES.trending;
+        const q = getCategoryQueryForPage(category, safePage);
         const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, { headers: HEADERS });
         const html = await ytRes.text();
         items = extractVideosFromHtml(html, limit);
@@ -425,16 +628,39 @@ const server = http.createServer(async (req, res) => {
 
         if (reqUrl.pathname === '/related') {
             const vid = (reqUrl.searchParams.get('v') || '').trim();
+            const page = Math.max(1, Math.min(5, parseInt(reqUrl.searchParams.get('page') || '1', 10) || 1));
+            const rawSeed = (reqUrl.searchParams.get('seed') || '').trim();
+            const seedVid = /^[a-zA-Z0-9_-]{11}$/.test(rawSeed) ? rawSeed : '';
+            const fallbackQ = (reqUrl.searchParams.get('q') || '').trim();
             if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) {
                 res.writeHead(400);
                 res.end(JSON.stringify({ error: 'Invalid or missing video id v' }));
                 return;
             }
-            const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { headers: HEADERS });
-            const html = await ytRes.text();
-            const items = extractRelatedFromWatchHtml(html, 20);
+            let items = [];
+            if (page === 1) {
+                const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { headers: HEADERS });
+                const html = await ytRes.text();
+                items = extractRelatedFromWatchHtml(html, 26);
+            } else {
+                const targetVid = seedVid || vid;
+                try {
+                    const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(targetVid)}`, { headers: HEADERS });
+                    const html = await ytRes.text();
+                    items = extractRelatedFromWatchHtml(html, 26).filter(x => x && x.videoId !== vid && x.videoId !== targetVid);
+                } catch {}
+                if (items.length < 6 && fallbackQ) {
+                    const suffix = page === 2 ? ' related' : (page === 3 ? ' similar' : ' more');
+                    const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(fallbackQ + suffix)}`, { headers: HEADERS });
+                    const html = await ytRes.text();
+                    const extra = extractVideosFromHtml(html, 18).filter(x => x && x.videoId !== vid);
+                    const seen = new Set(items.map(x => x.videoId));
+                    extra.forEach(x => { if (!seen.has(x.videoId)) { seen.add(x.videoId); items.push(x); } });
+                }
+            }
+            const hasMore = page < 5 && items.length > 0;
             res.writeHead(200, { 'Cache-Control': 'public, max-age=600' });
-            res.end(JSON.stringify({ videoId: vid, items }));
+            res.end(JSON.stringify({ videoId: vid, page, hasMore, items }));
             return;
         }
 
@@ -528,19 +754,19 @@ const server = http.createServer(async (req, res) => {
             const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
             const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
 
+            const page = Math.max(1, parseInt(reqUrl.searchParams.get('page') || '1', 10) || 1);
             if (forceRefresh) {
-                feedCache.delete(`${category}:${region}`);
+                feedCache.delete(`${category}:${region}:p${page}`);
             }
 
             if (category === 'home') {
-                const page = Math.max(1, parseInt(reqUrl.searchParams.get('page') || '1', 10) || 1);
-                const pageSize = 40;
+                const pageSize = 56;
                 const homeKey = `home_pool:${region}`;
                 let cachedPool = feedCache.get(homeKey);
                 if (forceRefresh || !cachedPool || (Date.now() - cachedPool.ts) >= TRENDING_TTL_MS) {
                     const [trending, ...topicLists] = await Promise.all([
-                        fetchCategoryItems('trending', region, 12),
-                        ...HOME_MIX_TOPICS.map(t => fetchCategoryItems(t.key, region, 12))
+                        fetchCategoryItems('trending', region, 18),
+                        ...HOME_MIX_TOPICS.map(t => fetchCategoryItems(t.key, region, 18))
                     ]);
 
                     const seen = new Set();
@@ -582,11 +808,37 @@ const server = http.createServer(async (req, res) => {
                 return;
             }
 
-            const items = await fetchCategoryItems(category, region, 16);
+            if (category === 'shorts') {
+                const topic = (reqUrl.searchParams.get('topic') || '').trim();
+                const safeShortsPage = Math.max(1, Math.min(8, page));
+                if (forceRefresh) {
+                    const cleanTopic = topic.replace(/[^a-zA-Z0-9 &\-\u0900-\u097F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48);
+                    feedCache.delete(`shorts:${region}:${cleanTopic.toLowerCase() || 'mix'}:p${safeShortsPage}`);
+                }
+                const items = await fetchShortsItems(region, safeShortsPage, topic, 30);
+                const hasMore = safeShortsPage < 8 && items.length > 0;
+                res.writeHead(200, { 'Cache-Control': 'public, max-age=1800' });
+                res.end(JSON.stringify({
+                    category: 'shorts',
+                    region,
+                    topic,
+                    page: safeShortsPage,
+                    hasMore,
+                    updatedAt: new Date().toISOString(),
+                    items
+                }));
+                return;
+            }
+
+            const safeCatPage = Math.max(1, Math.min(4, page));
+            const items = await fetchCategoryItems(category, region, 30, safeCatPage);
+            const hasMore = safeCatPage < 4 && items.length > 0;
             res.writeHead(200, { 'Cache-Control': 'public, max-age=3600' });
             res.end(JSON.stringify({
                 category,
                 region,
+                page: safeCatPage,
+                hasMore,
                 updatedAt: new Date().toISOString(),
                 items
             }));

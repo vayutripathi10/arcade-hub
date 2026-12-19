@@ -349,6 +349,7 @@ html, body {
     height: 100%;
     min-height: 0;
     position: relative;
+    z-index: 1;
 }
 
 .video-player-container iframe {
@@ -4417,7 +4418,7 @@ body.eco-mode .player-pane {
         right: 0;
         z-index: 60;
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         align-items: center;
         height: calc(56px + env(safe-area-inset-bottom, 0px));
         padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -5874,7 +5875,7 @@ body.eco-mode .player-pane {
 .player-unavailable-overlay {
     position: absolute;
     inset: 0;
-    z-index: 45;
+    z-index: 20;
     background: rgba(10, 10, 14, 0.94);
     display: flex;
     flex-direction: column;
@@ -6393,8 +6394,18 @@ body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen ifra
             "side main" !important;
     }
 
+    /* Keep player iframe alive off-screen when minimized on Browse/Home so playback never pauses or reloads */
     body.is-yt-mobile-ui .ytm-shell.has-active-player:not(.is-watch-mode) .ytm-player-wrap {
-        display: none !important;
+        position: fixed !important;
+        left: -9999px !important;
+        top: 0 !important;
+        width: 320px !important;
+        height: 180px !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        overflow: hidden !important;
+        z-index: -1 !important;
+        padding: 0 !important;
     }
 
     /* Collapsing ☰ on Browse view turns sidebar into YouTube's 72px Mini-Guide! */
@@ -6600,21 +6611,184 @@ body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen ifra
 }
 
 /* ==========================================================================
-   FLOATING PREV / NEXT CONTROLS (PC + MOBILE: Watch Mode, Landscape & Fullscreen)
-   Fades out cleanly (opacity: 0) while playing; appears on tap/hover/pause.
-   Flanks YouTube's center Play/Pause without blocking Settings (⚙️) or CC.
+   VIDEO TAP SHIELD + MOBILE TOP EXIT CROSS + FLOATING PREV / NEXT ARROWS
+   - Tap shield catches taps/clicks on video when controls are faded out
+     (since cross-origin YouTube iframes swallow pointer events).
+   - Mobile-only top Cross (✕) button exits Fullscreen (Landscape & Portrait)
+     or exits Watch Mode player on mobile; hidden on Desktop.
+   - Floating Prev / Next arrows work in Watch Mode, Landscape & Fullscreen.
    ========================================================================== */
-.fs-side-transport {
-    display: flex;
+/* PC-Only One-Shot Mouse-Move Wake Sensor (Desktop mouse ONLY — NEVER active on mobile/touch) */
+.pc-mouse-wake-sensor {
+    display: none;
     position: absolute;
     inset: 0;
-    z-index: 30;
+    z-index: 24;
+    background: transparent;
+    pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+    .video-player-container.has-video:not(.is-controls-visible):not(.is-paused) .pc-mouse-wake-sensor,
+    .video-player-container.is-fullscreen:not(.is-controls-visible):not(.is-paused) .pc-mouse-wake-sensor,
+    .video-player-container:fullscreen:not(.is-controls-visible):not(.is-paused) .pc-mouse-wake-sensor {
+        display: block;
+        pointer-events: auto;
+    }
+
+    /* On PC (both Watch Mode and Fullscreen): hide Prev/Next & Fullscreen corner completely while watching;
+       reveal ONLY when mouse moves over screen (is-controls-visible) or video is paused (is-paused)! */
+    .video-player-container.has-video .fs-side-transport,
+    .video-player-container.is-fullscreen .fs-side-transport,
+    .video-player-container:fullscreen .fs-side-transport,
+    .video-player-container:-webkit-full-screen .fs-side-transport {
+        opacity: 0 !important;
+        transition: opacity 0.24s ease;
+    }
+
+    .video-player-container.has-video .fs-side-btn,
+    .video-player-container.is-fullscreen .fs-side-btn,
+    .video-player-container:fullscreen .fs-side-btn,
+    .video-player-container:-webkit-full-screen .fs-side-btn {
+        pointer-events: none !important;
+    }
+
+    .video-player-container.has-video.is-controls-visible .fs-side-transport,
+    .video-player-container.has-video.is-paused .fs-side-transport,
+    .video-player-container.is-fullscreen.is-controls-visible .fs-side-transport,
+    .video-player-container.is-fullscreen.is-paused .fs-side-transport,
+    .video-player-container:fullscreen.is-controls-visible .fs-side-transport,
+    .video-player-container:fullscreen.is-paused .fs-side-transport,
+    .video-player-container:-webkit-full-screen.is-controls-visible .fs-side-transport,
+    .video-player-container:-webkit-full-screen.is-paused .fs-side-transport {
+        opacity: 1 !important;
+    }
+
+    .video-player-container.has-video.is-controls-visible .fs-side-btn,
+    .video-player-container.has-video.is-paused .fs-side-btn,
+    .video-player-container.is-fullscreen.is-controls-visible .fs-side-btn,
+    .video-player-container.is-fullscreen.is-paused .fs-side-btn,
+    .video-player-container:fullscreen.is-controls-visible .fs-side-btn,
+    .video-player-container:fullscreen.is-paused .fs-side-btn,
+    .video-player-container:-webkit-full-screen.is-controls-visible .fs-side-btn,
+    .video-player-container:-webkit-full-screen.is-paused .fs-side-btn {
+        pointer-events: auto !important;
+    }
+
+    .video-player-container.has-video .player-fs-corner-btn,
+    .video-player-container.is-fullscreen .player-fs-corner-btn,
+    .video-player-container:fullscreen .player-fs-corner-btn {
+        opacity: 0 !important;
+        pointer-events: none !important;
+    }
+
+    .video-player-container.has-video.is-controls-visible .player-fs-corner-btn,
+    .video-player-container.has-video.is-paused .player-fs-corner-btn,
+    .video-player-container.is-fullscreen.is-controls-visible .player-fs-corner-btn,
+    .video-player-container.is-fullscreen.is-paused .player-fs-corner-btn,
+    .video-player-container:fullscreen.is-controls-visible .player-fs-corner-btn,
+    .video-player-container:fullscreen.is-paused .player-fs-corner-btn {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+    }
+}
+
+.video-player-container:focus {
+    outline: none;
+}
+
+/* Top-Left Exit Cross Button (Hidden while watching; PC: mouse hover only | Mobile: touch screen only) */
+.mobile-player-exit-btn {
+    display: none;
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: auto;
+    z-index: 50;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #ffffff;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.52);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateZ(0);
+    transition: opacity 0.22s ease, transform 0.14s ease, background 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ytm-shell.is-watch-mode .video-player-container.has-video .mobile-player-exit-btn,
+.video-player-container.is-fullscreen .mobile-player-exit-btn,
+.video-player-container:fullscreen .mobile-player-exit-btn,
+.video-player-container:-webkit-full-screen .mobile-player-exit-btn {
+    display: inline-flex;
+}
+
+.mobile-player-exit-btn:hover,
+.mobile-player-exit-btn:active {
+    background: rgba(239, 68, 68, 0.85);
+    border-color: rgba(255, 255, 255, 0.48);
+    transform: translateZ(0) scale(1.06);
+}
+
+/* PC / Desktop: show cross ONLY when mouse hovers/moves over the video player */
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+    .video-player-container.is-controls-visible .mobile-player-exit-btn,
+    .video-player-container:hover .mobile-player-exit-btn,
+    .mobile-player-exit-btn:hover,
+    .mobile-player-exit-btn:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+/* Mobile / Touch: show cross ONLY when user touches the screen (auto-hides after 2.5s while playing) */
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape), (hover: none) and (pointer: coarse) and (max-width: 1024px) {
+    .video-player-container.is-controls-visible .mobile-player-exit-btn,
+    .video-player-container.is-paused .mobile-player-exit-btn {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .video-player-container.is-fullscreen .mobile-player-exit-btn,
+    .video-player-container:fullscreen .mobile-player-exit-btn,
+    .video-player-container:-webkit-full-screen .mobile-player-exit-btn {
+        top: max(14px, env(safe-area-inset-top, 14px));
+        left: max(16px, env(safe-area-inset-left, 16px));
+        right: auto;
+        width: 40px;
+        height: 40px;
+    }
+}
+
+.fs-side-transport {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 44%;
+    transform: translateY(-50%) translateZ(0);
+    z-index: 35;
     pointer-events: none;
     align-items: center;
     justify-content: space-between;
-    padding: 0 14%;
+    padding: 0 12px;
     opacity: 0;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.22s ease;
+}
+
+.video-player-container.has-video .fs-side-transport,
+.video-player-container.is-fullscreen .fs-side-transport,
+.video-player-container:fullscreen .fs-side-transport,
+.video-player-container:-webkit-full-screen .fs-side-transport {
+    display: flex;
 }
 
 .video-player-container.is-controls-visible .fs-side-transport,
@@ -6622,25 +6796,58 @@ body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen ifra
     opacity: 1;
 }
 
+.video-player-container.is-controls-visible .fs-side-btn,
+.video-player-container.is-paused .fs-side-btn {
+    pointer-events: auto;
+}
+
 @media (hover: hover) {
-    .video-player-container:hover .fs-side-transport:not(.is-idle) {
+    .video-player-container.has-video:hover .fs-side-transport:not(.is-idle) {
         opacity: 1;
+    }
+
+    .video-player-container.has-video:hover .fs-side-transport:not(.is-idle) .fs-side-btn {
+        pointer-events: auto;
     }
 }
 
 @media (max-width: 900px) {
     .fs-side-transport {
-        padding: 0 11%;
+        padding: 0 10px;
+        top: 44%;
+    }
+
+    .video-player-container.is-fullscreen .fs-side-transport {
+        padding: 0 18px;
+        top: 46%;
+    }
+
+    .video-player-container.has-video .fs-side-transport {
+        opacity: 0.42;
+    }
+
+    .video-player-container.has-video .fs-side-btn {
+        pointer-events: auto;
+    }
+
+    .video-player-container.is-controls-visible .fs-side-transport,
+    .video-player-container.is-paused .fs-side-transport {
+        opacity: 0.96;
+    }
+
+    .video-player-container:not(.is-fullscreen) .fs-side-btn {
+        width: 36px;
+        height: 36px;
     }
 }
 
 .fs-side-btn {
-    pointer-events: auto;
-    width: 46px;
-    height: 46px;
+    pointer-events: none;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    background: rgba(0, 0, 0, 0.52);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(0, 0, 0, 0.56);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
     color: #ffffff;
@@ -6648,14 +6855,145 @@ body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen ifra
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
     transition: transform 0.14s ease, background 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .fs-side-btn:hover,
 .fs-side-btn:active {
-    background: rgba(0, 0, 0, 0.82);
+    background: rgba(0, 0, 0, 0.85);
     transform: scale(1.08);
+}
+
+/* Fullscreen Prev & Next sizing (PC auto-hides to opacity:0 when idle; touch keeps light visibility) */
+.video-player-container.is-fullscreen .fs-side-transport,
+.video-player-container:fullscreen .fs-side-transport,
+.video-player-container:-webkit-full-screen .fs-side-transport {
+    display: flex !important;
+    padding: 0 20px;
+}
+
+.video-player-container.is-fullscreen .fs-side-btn,
+.video-player-container:fullscreen .fs-side-btn,
+.video-player-container:-webkit-full-screen .fs-side-btn {
+    width: 48px;
+    height: 48px;
+}
+
+@media (max-width: 900px), (hover: none), (pointer: coarse) {
+    .video-player-container.is-fullscreen .fs-side-transport,
+    .video-player-container:fullscreen .fs-side-transport,
+    .video-player-container:-webkit-full-screen .fs-side-transport {
+        opacity: 0.45;
+    }
+
+    .video-player-container.is-fullscreen .fs-side-btn,
+    .video-player-container:fullscreen .fs-side-btn,
+    .video-player-container:-webkit-full-screen .fs-side-btn {
+        pointer-events: auto;
+    }
+
+    .video-player-container.is-fullscreen.is-controls-visible .fs-side-transport,
+    .video-player-container.is-fullscreen.is-paused .fs-side-transport,
+    .video-player-container:fullscreen.is-controls-visible .fs-side-transport,
+    .video-player-container:fullscreen.is-paused .fs-side-transport {
+        opacity: 1 !important;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+    .video-player-container.is-fullscreen:not(.is-controls-visible):not(.is-paused) .fs-side-transport,
+    .video-player-container:fullscreen:not(.is-controls-visible):not(.is-paused) .fs-side-transport,
+    .video-player-container:-webkit-full-screen:not(.is-controls-visible):not(.is-paused) .fs-side-transport {
+        opacity: 0 !important;
+    }
+
+    .video-player-container.is-fullscreen:not(.is-controls-visible):not(.is-paused) .fs-side-btn,
+    .video-player-container:fullscreen:not(.is-controls-visible):not(.is-paused) .fs-side-btn,
+    .video-player-container:-webkit-full-screen:not(.is-controls-visible):not(.is-paused) .fs-side-btn {
+        pointer-events: none !important;
+    }
+
+    .video-player-container.is-fullscreen.is-controls-visible .fs-side-transport,
+    .video-player-container.is-fullscreen.is-paused .fs-side-transport,
+    .video-player-container:fullscreen.is-controls-visible .fs-side-transport,
+    .video-player-container:fullscreen.is-paused .fs-side-transport {
+        opacity: 1 !important;
+    }
+
+    .video-player-container.is-fullscreen.is-controls-visible .fs-side-btn,
+    .video-player-container.is-fullscreen.is-paused .fs-side-btn,
+    .video-player-container:fullscreen.is-controls-visible .fs-side-btn,
+    .video-player-container:fullscreen.is-paused .fs-side-btn {
+        pointer-events: auto !important;
+    }
+}
+
+/* Sonora Fullscreen Corner Button (replaces iframe-only fullscreen so Prev/Next stay visible!) */
+.player-fs-corner-btn {
+    display: none;
+    position: absolute;
+    right: 12px;
+    bottom: 58px;
+    z-index: 45;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #ffffff;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    opacity: 0.72;
+    transform: translateZ(0);
+    transition: opacity 0.18s ease, transform 0.14s ease, background 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.video-player-container.has-video .player-fs-corner-btn,
+.video-player-container.is-fullscreen .player-fs-corner-btn,
+.video-player-container:fullscreen .player-fs-corner-btn {
+    display: inline-flex;
+}
+
+.player-fs-corner-btn svg,
+.fs-side-btn svg,
+.mobile-player-exit-btn svg {
+    pointer-events: none;
+}
+
+.player-fs-corner-btn:hover,
+.player-fs-corner-btn:active,
+.video-player-container.is-controls-visible .player-fs-corner-btn,
+.video-player-container.is-paused .player-fs-corner-btn {
+    opacity: 1;
+}
+
+.player-fs-corner-btn:hover {
+    background: rgba(0, 0, 0, 0.88);
+    transform: translateZ(0) scale(1.07);
+}
+
+.video-player-container.is-fullscreen .player-fs-corner-btn,
+.video-player-container:fullscreen .player-fs-corner-btn {
+    right: max(18px, env(safe-area-inset-right, 18px));
+    bottom: max(68px, env(safe-area-inset-bottom, 68px));
+    width: 42px;
+    height: 42px;
+}
+
+@media (max-width: 900px) {
+    .player-fs-corner-btn {
+        right: 10px;
+        bottom: 54px;
+        width: 34px;
+        height: 34px;
+    }
 }
 
 /* Next in Queue Box (Shown above Up Next / Playlist when Queue has items) */
@@ -6788,4 +7126,1014 @@ body.is-yt-mobile-ui #ytm-player-slot .video-player-container.is-fullscreen ifra
 .ytm-wq-remove:hover {
     background: rgba(255, 255, 255, 0.12);
     color: #ffffff;
+}
+
+
+/* ==========================================================================
+   YOUTUBE SHORTS MODE & HOME INLINE SHORTS SHELF (Desktop + Mobile)
+   ========================================================================== */
+
+/* --- Inline Shorts Shelf inside Home Feed (Mobile & Desktop) --- */
+.ytm-shorts-shelf {
+    grid-column: 1 / -1;
+    width: 100%;
+    padding: 10px 0 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin: 4px 0 8px;
+}
+
+.ytm-shorts-shelf-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px 10px;
+}
+
+.ytm-shorts-shelf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: -0.01em;
+}
+
+.ytm-shorts-shelf-topic {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.ytm-shorts-shelf-all-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f1f5f9;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.16s ease;
+}
+
+.ytm-shorts-shelf-all-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.ytm-shorts-shelf-row {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 12px 4px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.ytm-shorts-shelf-row::-webkit-scrollbar {
+    display: none;
+}
+
+.ytm-short-shelf-card {
+    flex: 0 0 148px;
+    width: 148px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    cursor: pointer;
+    scroll-snap-align: start;
+    background: transparent;
+    border: none;
+    padding: 0;
+    text-align: left;
+    color: inherit;
+    font-family: inherit;
+}
+
+.ytm-short-shelf-thumb-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #141418;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ytm-short-shelf-thumb-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.22s ease;
+}
+
+.ytm-short-shelf-card:hover .ytm-short-shelf-thumb-wrap img {
+    transform: scale(1.04);
+}
+
+.ytm-short-shelf-badge {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(10, 10, 14, 0.78);
+    backdrop-filter: blur(6px);
+    color: #ffffff;
+    font-size: 0.64rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.ytm-short-shelf-views-pill {
+    position: absolute;
+    left: 7px;
+    bottom: 7px;
+    right: 7px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ytm-short-shelf-thumb-wrap::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 36%;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.76), transparent);
+    pointer-events: none;
+}
+
+.ytm-short-shelf-views-pill {
+    z-index: 1;
+}
+
+.ytm-short-shelf-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.28;
+    color: #f1f5f9;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    padding: 0 2px;
+}
+
+.ytm-short-shelf-sub {
+    font-size: 0.7rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 2px;
+}
+
+@media (min-width: 901px) {
+    .ytm-shorts-shelf {
+        padding: 14px 0 18px;
+        margin: 8px 0 12px;
+    }
+
+    .ytm-shorts-shelf-hdr {
+        padding: 0 4px 12px;
+    }
+
+    .ytm-shorts-shelf-row {
+        padding: 0 4px 6px;
+        gap: 14px;
+    }
+
+    .ytm-short-shelf-card {
+        flex: 0 0 182px;
+        width: 182px;
+    }
+
+    .ytm-short-shelf-title {
+        font-size: 0.86rem;
+    }
+}
+
+/* --- Full Shorts Stage Container (Hidden Unless .is-shorts-mode) --- */
+.ytm-shorts-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: #0f0f0f;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+}
+
+.ytm-shorts-stage[hidden],
+.ytm-shorts-loading[hidden],
+.ytm-shorts-unavail[hidden],
+.ytm-shorts-next-peek[hidden] {
+    display: none !important;
+}
+
+/* Shell Layout Switch when .is-shorts-mode is Active */
+body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-top-tabs,
+body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-lib-chips,
+body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-player-wrap,
+body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-feed {
+    display: none !important;
+}
+
+body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
+    display: flex !important;
+}
+
+/* --- Desktop Shorts Mode (>= 901px: Exact YouTube Web Shorts Layout) --- */
+@media (min-width: 901px) {
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode,
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-shorts-mode {
+        grid-template-columns: 224px minmax(0, 1fr) !important;
+        grid-template-rows: 56px minmax(0, 1fr) !important;
+        grid-template-areas:
+            "hdr hdr"
+            "side main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode.is-sidebar-collapsed,
+    body.is-yt-mobile-ui .ytm-shell.has-active-player.is-shorts-mode.is-sidebar-collapsed {
+        grid-template-columns: 72px minmax(0, 1fr) !important;
+        grid-template-rows: 56px minmax(0, 1fr) !important;
+        grid-template-areas:
+            "hdr hdr"
+            "side main" !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-bottom-nav {
+        display: flex !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
+        grid-area: main;
+        background: #0f0f0f;
+    }
+
+    .ytm-shorts-mobile-hdr {
+        display: none !important;
+    }
+
+    .ytm-shorts-mob-step-group {
+        display: none !important;
+    }
+
+    .ytm-shorts-viewport {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 88px 42px 24px;
+        overflow: hidden;
+    }
+
+    .ytm-shorts-stage-inner {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 14px;
+        height: min(calc(100dvh - 110px), 740px);
+        max-height: 100%;
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .ytm-shorts-card {
+        position: relative;
+        height: 100%;
+        aspect-ratio: 9 / 16;
+        max-width: 440px;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #000000;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        flex-shrink: 0;
+    }
+
+    .ytm-shorts-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding-bottom: 6px;
+        flex-shrink: 0;
+    }
+
+    .ytm-shorts-act-circle {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: #272727;
+        color: #f8fafc;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.16s ease, transform 0.14s ease, color 0.16s ease;
+    }
+
+    .ytm-shorts-act-btn:hover .ytm-shorts-act-circle {
+        background: #3f3f46;
+        transform: scale(1.06);
+    }
+
+    .ytm-shorts-desk-nav {
+        position: absolute;
+        right: 24px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        z-index: 6;
+    }
+
+    .ytm-shorts-desk-nav-btn {
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: #272727;
+        color: #f8fafc;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        transition: background 0.16s ease, transform 0.15s ease, opacity 0.16s ease;
+    }
+
+    .ytm-shorts-desk-nav-btn:hover:not(:disabled) {
+        background: #3f3f46;
+        transform: scale(1.06);
+    }
+
+    .ytm-shorts-desk-nav-btn:disabled {
+        opacity: 0.28;
+        cursor: default;
+    }
+
+    .ytm-shorts-next-peek {
+        position: absolute;
+        bottom: 6px;
+        left: 50%;
+        transform: translateX(calc(-50% - 32px));
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 360px;
+        padding: 5px 12px 5px 6px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(32, 32, 38, 0.9);
+        color: #cbd5e1;
+        font-family: inherit;
+        font-size: 0.74rem;
+        font-weight: 600;
+        cursor: pointer;
+        z-index: 5;
+        transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .ytm-shorts-next-peek:hover {
+        background: rgba(54, 54, 66, 0.96);
+        color: #ffffff;
+    }
+
+    .ytm-shorts-next-peek img {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .ytm-shorts-next-peek span#ytm-shorts-peek-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 260px;
+    }
+
+    .ytm-shorts-swipe-zone {
+        display: none;
+    }
+}
+
+/* --- Mobile Shorts Mode (<= 900px: Full-Bleed Vertical + 2-Option Bottom Bar: Home & Shorts) --- */
+@media (max-width: 900px) {
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode {
+        background: #000000 !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-unified-header {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        background: #000000;
+    }
+
+    /* Show ONLY Home and Shorts in bottom bar when in Shorts Mode */
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-bottom-nav {
+        display: flex !important;
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto !important;
+        background: #0a0a0c !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+        justify-content: space-evenly !important;
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-bottom-nav .ytm-nav-item:not([data-ytm-nav="home"]):not([data-ytm-nav="shorts"]) {
+        display: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="home"],
+    body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-bottom-nav .ytm-nav-item[data-ytm-nav="shorts"] {
+        flex: 1 1 50% !important;
+        max-width: 180px !important;
+        justify-content: center !important;
+    }
+
+    .ytm-shorts-mobile-hdr {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 12;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+        background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent);
+        pointer-events: none;
+    }
+
+    .ytm-shorts-exit-btn,
+    .ytm-shorts-brand-pill,
+    .ytm-shorts-counter {
+        pointer-events: auto;
+    }
+
+    .ytm-shorts-exit-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: rgba(15, 15, 20, 0.65);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 6px 12px 6px 8px;
+        border-radius: 999px;
+        cursor: pointer;
+    }
+
+    .ytm-shorts-brand-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.9rem;
+        font-weight: 800;
+        color: #ffffff;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+    }
+
+    .ytm-shorts-counter {
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.85);
+        background: rgba(15, 15, 20, 0.56);
+        padding: 4px 9px;
+        border-radius: 999px;
+    }
+
+    .ytm-shorts-viewport {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        touch-action: none;
+    }
+
+    .ytm-shorts-stage-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+
+    .ytm-shorts-card {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: #000000;
+        overflow: hidden;
+    }
+
+    .ytm-shorts-actions {
+        position: absolute;
+        right: 10px;
+        bottom: 18px;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .ytm-shorts-mob-step-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 4px;
+    }
+
+    .ytm-shorts-act-circle {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: rgba(15, 15, 20, 0.52);
+        backdrop-filter: blur(6px);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .ytm-shorts-step-mob .ytm-shorts-act-circle {
+        width: 38px;
+        height: 38px;
+        background: rgba(15, 15, 20, 0.62);
+    }
+
+    .ytm-shorts-desk-nav,
+    .ytm-shorts-next-peek {
+        display: none !important;
+    }
+
+    .ytm-shorts-swipe-zone {
+        position: absolute;
+        z-index: 7;
+        touch-action: none;
+    }
+
+    .ytm-shorts-swipe-left {
+        left: 0;
+        top: 56px;
+        bottom: 140px;
+        width: 54px;
+    }
+
+    .ytm-shorts-swipe-top {
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 68px;
+    }
+}
+
+/* --- Shared Shorts Inner Elements (Player, Backdrop, Overlay, Actions, Transitions) --- */
+.ytm-shorts-backdrop-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.65);
+    z-index: 1;
+    pointer-events: none;
+}
+
+.ytm-shorts-player-mount {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    background: transparent;
+}
+
+.ytm-shorts-player-mount iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+}
+
+.ytm-shorts-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #f8fafc;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.ytm-shorts-spinner {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.18);
+    border-top-color: #ff0033;
+    animation: ytmShortsSpin 0.75s linear infinite;
+}
+
+@keyframes ytmShortsSpin {
+    to { transform: rotate(360deg); }
+}
+
+.ytm-shorts-unavail {
+    position: absolute;
+    inset: 0;
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 24px;
+    text-align: center;
+    background: rgba(10, 10, 14, 0.9);
+    color: #f8fafc;
+}
+
+.ytm-shorts-unavail-icon {
+    font-size: 2rem;
+}
+
+.ytm-shorts-unavail-title {
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.ytm-shorts-unavail-sub {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    max-width: 240px;
+}
+
+.ytm-shorts-skip-btn {
+    margin-top: 8px;
+    background: #ffffff;
+    color: #0f0f12;
+    border: none;
+    border-radius: 999px;
+    padding: 9px 18px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.ytm-shorts-overlay-meta {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 8;
+    padding: 36px 68px 16px 14px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.45) 58%, transparent 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+@media (min-width: 901px) {
+    .ytm-shorts-overlay-meta {
+        padding: 38px 16px 18px 16px;
+    }
+}
+
+.ytm-shorts-ch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ytm-shorts-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #ff0033, #7c3aed);
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ytm-shorts-channel {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 170px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.ytm-shorts-follow-btn {
+    height: 30px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: none;
+    background: #ffffff;
+    color: #0f0f12;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ytm-shorts-follow-btn.is-following {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.ytm-shorts-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.32;
+    color: #f8fafc;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.ytm-shorts-meta-sub {
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.76);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.ytm-shorts-act-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    color: #ffffff;
+    font-family: inherit;
+}
+
+.ytm-shorts-act-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.ytm-shorts-act-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.ytm-shorts-act-btn.is-liked .ytm-shorts-act-circle {
+    background: rgba(255, 0, 51, 0.26);
+    color: #ff2d55;
+    border-color: rgba(255, 45, 85, 0.45);
+}
+
+.ytm-shorts-act-btn.is-saved .ytm-shorts-act-circle {
+    background: rgba(124, 58, 237, 0.3);
+    color: #c4b5fd;
+    border-color: rgba(196, 181, 253, 0.45);
+}
+
+.ytm-shorts-act-btn.is-loop .ytm-shorts-act-circle {
+    background: rgba(16, 185, 129, 0.25);
+    color: #6ee7b7;
+    border-color: rgba(110, 231, 183, 0.45);
+}
+
+.ytm-shorts-stage-inner.is-slide-up {
+    transform: translateY(-34px);
+    opacity: 0.35;
+}
+
+.ytm-shorts-stage-inner.is-slide-down {
+    transform: translateY(34px);
+    opacity: 0.35;
+}
+
+
+/* ==========================================================================
+   SONORA DOCKED MINI-PLAYER BAR (Visible ONLY inside Sonora Browse/Home)
+   ========================================================================== */
+@media (max-width: 900px) {
+    /* When minimized from Watch Mode to Home on mobile, keep iframe alive off-screen and show docked Mini-Player */
+    body.is-yt-mobile-ui .ytm-shell.has-active-player:not(.is-watch-mode):not(.is-shorts-mode) .ytm-player-wrap {
+        position: fixed !important;
+        left: -9999px !important;
+        top: 0 !important;
+        width: 320px !important;
+        height: 180px !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        overflow: hidden !important;
+        z-index: -1 !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.has-mini-player:not(.is-watch-mode):not(.is-shorts-mode) .ytm-feed {
+        padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+
+.ytm-mini-player {
+    position: fixed;
+    z-index: 75;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(20, 20, 26, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.ytm-mini-player[hidden],
+body.is-yt-mobile-ui .ytm-shell.is-watch-mode .ytm-mini-player,
+body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-mini-player,
+body:not(.is-yt-mobile-ui) .ytm-mini-player {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    .ytm-mini-player {
+        left: 0;
+        right: 0;
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+        height: 58px;
+        padding: 6px 10px 6px 8px;
+    }
+
+    body.is-yt-mobile-ui .ytm-shell.is-scroll-chrome-hidden .ytm-mini-player {
+        bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .ytm-mini-expand-btn {
+        display: none !important;
+    }
+}
+
+@media (min-width: 901px) {
+    .ytm-mini-player {
+        right: 22px;
+        bottom: 18px;
+        width: 368px;
+        max-width: calc(100vw - 44px);
+        height: 66px;
+        padding: 8px 10px 8px 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+    }
+}
+
+.ytm-mini-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.ytm-mini-thumb-wrap {
+    width: 74px;
+    height: 44px;
+    border-radius: 7px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #0b0b10;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ytm-mini-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.ytm-mini-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.ytm-mini-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.25;
+}
+
+.ytm-mini-sub {
+    font-size: 0.72rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ytm-mini-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.ytm-mini-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #f1f5f9;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ytm-mini-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.ytm-mini-close-btn:hover {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
 }

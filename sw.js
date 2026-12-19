@@ -1,9 +1,10 @@
-const CACHE_NAME = 'arcade-hub-cache-v442';
+const CACHE_NAME = 'arcade-hub-cache-v461';
 const CORE_ASSETS = [
     'index.html',
     'hub-style.css',
     'sonora.html',
     'sonora-frontend/sonora.css',
+    'sonora-frontend/keyword-store.js',
     'sonora-frontend/sonora.js',
     'clipdeck.html',
     'clipdeck-manifest.json',
