@@ -129,7 +129,7 @@
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap"></noscript>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=92">
+    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=105">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:site_name" content="Arcade Hub">
@@ -432,7 +432,7 @@
                 </div>
 
                 <!-- Video Player Container (16:9 Aspect Ratio) -->
-                <div class="video-player-container" id="player-container">
+                <div class="video-player-container" id="player-container" tabindex="-1">
                     <div class="fs-overlay-bar" id="fs-overlay-bar">
                         <span class="fs-now-playing" id="fs-now-playing">Sonora Fullscreen</span>
                         <div class="fs-overlay-actions">
@@ -441,15 +441,12 @@
                             <button type="button" class="fs-btn fs-exit-btn" id="fs-exit-btn" title="Exit Fullscreen">✕ <span>Exit</span></button>
                         </div>
                     </div>
-                    <!-- Floating Center-Left/Right Previous & Next Controls (Fullscreen / Mobile Landscape) -->
-                    <div class="fs-side-transport" id="fs-side-transport" aria-label="Player Skip Controls">
-                        <button type="button" class="fs-side-btn fs-side-prev" id="fs-side-prev-btn" title="Previous video" aria-label="Previous video">
-                            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="4.5" y="5" width="2.4" height="14" rx="1"/><polygon points="19 4.5 9 12 19 19.5 19 4.5"/></svg>
-                        </button>
-                        <button type="button" class="fs-side-btn fs-side-next" id="fs-side-next-btn" title="Next video" aria-label="Next video">
-                            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><polygon points="5 4.5 15 12 5 19.5 5 4.5"/><rect x="17.1" y="5" width="2.4" height="14" rx="1"/></svg>
-                        </button>
-                    </div>
+                    <!-- PC-Only One-Shot Mouse-Move Sensor (Desktop mouse ONLY; wakes top-left exit cross on hover without blocking clicks) -->
+                    <div class="pc-mouse-wake-sensor" id="pc-mouse-wake-sensor" aria-hidden="true"></div>
+                    <!-- Top-Left Exit Cross Button (Clear of top-right Mute/CC/Settings) -->
+                    <button type="button" class="mobile-player-exit-btn" id="mobile-player-exit-btn" title="Exit Player" aria-label="Exit Player">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
                     <!-- Mini Player Draggable Header & Controls -->
                     <div class="mini-overlay-bar" id="mini-overlay-bar">
                         <div class="mini-drag-handle" id="mini-drag-handle" title="Drag to move mini player anywhere on screen">
@@ -841,9 +838,10 @@
                 </div>
             </div>
 
-            <!-- YT Top Sub-Tabs (Home, Subs, Music, Live, Podcast, More) -->
+            <!-- YT Top Sub-Tabs (Home, Shorts, Subs, Music, Live, Podcast, More) -->
             <nav class="ytm-top-tabs" id="ytm-top-tabs" aria-label="YouTube Sections">
                 <button type="button" class="ytm-top-tab active" data-ytm-tab="home">Home</button>
+                <button type="button" class="ytm-top-tab" data-ytm-tab="shorts">Shorts</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="subs">Subs</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="music">Music</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="live">Live</button>
@@ -881,6 +879,9 @@
                             <button type="button" class="ytm-np-btn" id="ytm-np-share" title="Share" aria-label="Share">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
                             </button>
+                            <button type="button" class="ytm-np-btn" id="ytm-np-prev" title="Previous" aria-label="Previous">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="none" aria-hidden="true"><rect x="4.8" y="5" width="2.2" height="14" rx="1"></rect><polygon points="19 4 9 12 19 20 19 4"></polygon></svg>
+                            </button>
                             <button type="button" class="ytm-np-btn" id="ytm-np-next" title="Next" aria-label="Next">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><rect x="17" y="5" width="2.2" height="14" rx="1"></rect></svg>
                             </button>
@@ -902,6 +903,128 @@
             <!-- Main Scrollable Video Feed / More Menu -->
             <div class="ytm-feed" id="ytm-feed"></div>
 
+            <!-- Dedicated YouTube-Style Vertical Shorts Stage (Desktop & Mobile) -->
+            <section class="ytm-shorts-stage" id="ytm-shorts-stage" hidden aria-label="Sonora Shorts Player">
+                <!-- Floating Mobile Top Bar (Quick Exit + Shorts Badge + Counter) -->
+                <div class="ytm-shorts-mobile-hdr">
+                    <button type="button" class="ytm-shorts-exit-btn" id="ytm-shorts-exit-btn" aria-label="Back to Sonora Home" title="Back to Home">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        <span>Home</span>
+                    </button>
+                    <div class="ytm-shorts-brand-pill">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                            <path d="M17.77 10.32l-1.2-.5L18 9.06a3.74 3.74 0 0 0-3.5-6.62L6 6.94a3.74 3.74 0 0 0 .23 6.74l1.2.49L6 14.93a3.75 3.75 0 0 0 3.5 6.63l8.5-4.5a3.74 3.74 0 0 0-.23-6.74z" fill="#ff0033"/>
+                            <polygon points="10 14.65 15 12 10 9.35 10 14.65" fill="#ffffff"/>
+                        </svg>
+                        <span>Shorts</span>
+                    </div>
+                    <span class="ytm-shorts-counter" id="ytm-shorts-counter">1 / 1</span>
+                </div>
+
+                <!-- Interactive Stage Viewport (Wheel / Touch Swipe / Keyboard) -->
+                <div class="ytm-shorts-viewport" id="ytm-shorts-viewport">
+                    <div class="ytm-shorts-stage-inner" id="ytm-shorts-stage-inner">
+                        <!-- Vertical 9:16 Video Frame -->
+                        <div class="ytm-shorts-card" id="ytm-shorts-card">
+                            <img class="ytm-shorts-backdrop-img" id="ytm-shorts-backdrop-img" src="" alt="" aria-hidden="true">
+                            <div class="ytm-shorts-player-mount" id="ytm-shorts-player-mount"></div>
+
+                            <!-- Loading Indicator -->
+                            <div class="ytm-shorts-loading" id="ytm-shorts-loading" hidden>
+                                <div class="ytm-shorts-spinner"></div>
+                                <span>Loading Shorts…</span>
+                            </div>
+
+                            <!-- Unavailable Fallback Overlay -->
+                            <div class="ytm-shorts-unavail" id="ytm-shorts-unavail" hidden>
+                                <div class="ytm-shorts-unavail-icon">⚠️</div>
+                                <div class="ytm-shorts-unavail-title">This Short is unavailable</div>
+                                <div class="ytm-shorts-unavail-sub">The creator disabled playback for this clip.</div>
+                                <button type="button" class="ytm-shorts-skip-btn" id="ytm-shorts-skip-btn">Next Short ↓</button>
+                            </div>
+
+                            <!-- Edge Swipe Zones (Allow smooth vertical thumb swiping on mobile without blocking center tap) -->
+                            <div class="ytm-shorts-swipe-zone ytm-shorts-swipe-left" aria-hidden="true"></div>
+                            <div class="ytm-shorts-swipe-zone ytm-shorts-swipe-top" aria-hidden="true"></div>
+
+                            <!-- Bottom-Left Channel & Title Scrim (YouTube Shorts Style) -->
+                            <div class="ytm-shorts-overlay-meta" id="ytm-shorts-overlay-meta">
+                                <div class="ytm-shorts-ch-row">
+                                    <span class="ytm-shorts-avatar" id="ytm-shorts-avatar" aria-hidden="true">S</span>
+                                    <span class="ytm-shorts-channel" id="ytm-shorts-channel">YouTube Shorts</span>
+                                    <button type="button" class="ytm-shorts-follow-btn" id="ytm-shorts-follow-btn">+ Follow</button>
+                                </div>
+                                <div class="ytm-shorts-title" id="ytm-shorts-title">Loading Shorts…</div>
+                                <div class="ytm-shorts-meta-sub" id="ytm-shorts-meta-sub"></div>
+                            </div>
+                        </div>
+
+                        <!-- Right Floating Action Rail (Desktop: 12px outside right | Mobile: overlaid bottom-right) -->
+                        <div class="ytm-shorts-actions" id="ytm-shorts-actions" aria-label="Short actions">
+                            <div class="ytm-shorts-mob-step-group">
+                                <button type="button" class="ytm-shorts-act-btn ytm-shorts-step-mob" id="ytm-shorts-mob-prev" title="Previous Short" aria-label="Previous Short">
+                                    <span class="ytm-shorts-act-circle">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                                    </span>
+                                </button>
+                                <button type="button" class="ytm-shorts-act-btn ytm-shorts-step-mob" id="ytm-shorts-mob-next" title="Next Short" aria-label="Next Short">
+                                    <span class="ytm-shorts-act-circle">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                    </span>
+                                </button>
+                            </div>
+                            <button type="button" class="ytm-shorts-act-btn" id="ytm-shorts-like-btn" title="Like" aria-label="Like Short">
+                                <span class="ytm-shorts-act-circle">
+                                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+                                </span>
+                                <span class="ytm-shorts-act-label">Like</span>
+                            </button>
+                            <button type="button" class="ytm-shorts-act-btn" id="ytm-shorts-save-btn" title="Watch Later" aria-label="Save Short to Watch Later">
+                                <span class="ytm-shorts-act-circle">
+                                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                                </span>
+                                <span class="ytm-shorts-act-label">Save</span>
+                            </button>
+                            <button type="button" class="ytm-shorts-act-btn" id="ytm-shorts-share-btn" title="Share" aria-label="Share Short">
+                                <span class="ytm-shorts-act-circle">
+                                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                                </span>
+                                <span class="ytm-shorts-act-label">Share</span>
+                            </button>
+                            <button type="button" class="ytm-shorts-act-btn" id="ytm-shorts-loop-btn" title="Toggle Auto-Next or Loop" aria-label="Toggle Auto-Next or Loop">
+                                <span class="ytm-shorts-act-circle">
+                                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                                </span>
+                                <span class="ytm-shorts-act-label" id="ytm-shorts-loop-label">Auto</span>
+                            </button>
+                            <button type="button" class="ytm-shorts-act-btn" id="ytm-shorts-hide-btn" title="Not Interested" aria-label="Not Interested">
+                                <span class="ytm-shorts-act-circle">
+                                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>
+                                </span>
+                                <span class="ytm-shorts-act-label">Hide</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Desktop Far-Right Up / Down Circular Nav Buttons (Exact YouTube Web Shorts Style) -->
+                    <div class="ytm-shorts-desk-nav" aria-label="Shorts Navigation">
+                        <button type="button" class="ytm-shorts-desk-nav-btn" id="ytm-shorts-prev-btn" title="Previous Short (↑)" aria-label="Previous Short">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                        </button>
+                        <button type="button" class="ytm-shorts-desk-nav-btn" id="ytm-shorts-next-btn" title="Next Short (↓)" aria-label="Next Short">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+                        </button>
+                    </div>
+
+                    <!-- Desktop Bottom Next-Short Peek Bar -->
+                    <button type="button" class="ytm-shorts-next-peek" id="ytm-shorts-next-peek" hidden aria-label="Play Next Short">
+                        <img id="ytm-shorts-peek-thumb" src="" alt="">
+                        <span id="ytm-shorts-peek-title">Up next…</span>
+                        <span class="ytm-shorts-peek-arrow">↓</span>
+                    </button>
+                </div>
+            </section>
+
             <!-- Slide-over All Library Tracks Side Drawer -->
             <div class="ytm-lib-side-overlay" id="ytm-lib-side-overlay" hidden>
                 <div class="ytm-lib-side-backdrop" id="ytm-lib-side-backdrop"></div>
@@ -917,6 +1040,30 @@
                 </aside>
             </div>
 
+            <!-- Docked Mini-Player Bar (Visible ONLY inside Sonora when minimized to Home / Browse) -->
+            <div class="ytm-mini-player" id="ytm-mini-player" hidden role="region" aria-label="Minimized Player">
+                <div class="ytm-mini-main" id="ytm-mini-main" role="button" tabindex="0" title="Resume full player" aria-label="Resume full player">
+                    <div class="ytm-mini-thumb-wrap">
+                        <img class="ytm-mini-thumb" id="ytm-mini-thumb" src="" alt="" referrerpolicy="no-referrer">
+                    </div>
+                    <div class="ytm-mini-meta">
+                        <div class="ytm-mini-title" id="ytm-mini-title">Now Playing</div>
+                        <div class="ytm-mini-sub" id="ytm-mini-sub">Tap to resume</div>
+                    </div>
+                </div>
+                <div class="ytm-mini-actions">
+                    <button type="button" class="ytm-mini-btn" id="ytm-mini-play-btn" title="Play / Pause" aria-label="Play or Pause">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+                    </button>
+                    <button type="button" class="ytm-mini-btn ytm-mini-expand-btn" id="ytm-mini-expand-btn" title="Open Player" aria-label="Open full player">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                    </button>
+                    <button type="button" class="ytm-mini-btn ytm-mini-close-btn" id="ytm-mini-close-btn" title="Close Player" aria-label="Close player">
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+            </div>
+
             <!-- Fixed YT Bottom Navigation Bar (Mobile: Home/Liked/Saved | Desktop: Full YouTube Left Sidebar) -->
             <nav class="ytm-bottom-nav" id="ytm-bottom-nav" aria-label="Primary Navigation">
                 <button type="button" class="ytm-nav-item active" data-ytm-nav="home">
@@ -924,6 +1071,12 @@
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"></path></svg>
                     </span>
                     <span class="ytm-nav-label">Home</span>
+                </button>
+                <button type="button" class="ytm-nav-item" data-ytm-nav="shorts">
+                    <span class="ytm-nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.2 10.4l-1.1-.45 1.3-.7A3.4 3.4 0 0 0 14.2 3.2L6.8 7.2a3.4 3.4 0 0 0 .2 6.1l1.1.45-1.3.7a3.4 3.4 0 0 0 3.2 6.05l7.4-4a3.4 3.4 0 0 0-.2-6.1z"/><polygon points="10.5 14.2 14.6 12 10.5 9.8 10.5 14.2" fill="currentColor" stroke="none"/></svg>
+                    </span>
+                    <span class="ytm-nav-label">Shorts</span>
                 </button>
                 <button type="button" class="ytm-nav-item ytm-desk-only-nav" data-ytm-nav="subs">
                     <span class="ytm-nav-icon" aria-hidden="true">
@@ -1031,7 +1184,8 @@
     <!-- Scripts -->
     <script src="shared/ambient-geo.js?v=5" defer></script>
     <script src="shared/device-experience.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=96" defer></script>
+    <script src="sonora-frontend/keyword-store.js?v=2" defer></script>
+    <script src="sonora-frontend/sonora.js?v=112" defer></script>
     <script src="shared/pwa-setup.js?v=326" defer></script>
 </body>
 </html>
