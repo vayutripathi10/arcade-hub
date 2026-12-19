@@ -7541,8 +7541,12 @@ body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
         max-width: 260px;
     }
 
-    .ytm-shorts-swipe-zone {
-        display: none;
+    .ytm-shorts-gesture-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 6;
+        background: transparent;
+        cursor: pointer;
     }
 }
 
@@ -7591,20 +7595,59 @@ body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
         position: absolute;
         top: 0;
         left: 0;
-        right: 0;
+        right: auto;
         z-index: 12;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
-        background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent);
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 6px;
+        background: transparent;
         pointer-events: none;
     }
 
-    .ytm-shorts-exit-btn,
+    .ytm-shorts-hdr-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 10px 4px 8px;
+        border-radius: 999px;
+        background: rgba(10, 10, 14, 0.54);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        pointer-events: none;
+    }
+
+    .ytm-shorts-exit-btn {
+        display: none !important;
+    }
+
     .ytm-shorts-brand-pill,
     .ytm-shorts-counter {
+        pointer-events: none;
+    }
+
+    .ytm-shorts-menu-done-btn {
+        position: absolute;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        right: 90px;
+        z-index: 15;
         pointer-events: auto;
+        background: #ffffff;
+        color: #0f0f12;
+        border: none;
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-family: inherit;
+        font-size: 0.68rem;
+        font-weight: 800;
+        line-height: 1.2;
+        width: auto;
+        white-space: nowrap;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+    }
+
+    .ytm-shorts-menu-done-btn[hidden] {
+        display: none !important;
     }
 
     .ytm-shorts-exit-btn {
@@ -7669,33 +7712,33 @@ body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
 
     .ytm-shorts-actions {
         position: absolute;
-        right: 10px;
-        bottom: 18px;
+        right: 0;
+        bottom: 0;
         z-index: 10;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 12px;
+        gap: 11px;
+        padding: 14px 8px 16px 8px;
+        background: #000000;
+        border-top-left-radius: 16px;
+        transition: opacity 0.16s ease;
     }
 
     .ytm-shorts-mob-step-group {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin-bottom: 4px;
+        display: none !important;
     }
 
     .ytm-shorts-act-circle {
-        width: 42px;
-        height: 42px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        background: rgba(15, 15, 20, 0.52);
-        backdrop-filter: blur(6px);
+        background: #18181f;
         color: #ffffff;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.16);
     }
 
     .ytm-shorts-step-mob .ytm-shorts-act-circle {
@@ -7709,25 +7752,266 @@ body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
         display: none !important;
     }
 
-    .ytm-shorts-swipe-zone {
+    .ytm-shorts-gesture-layer {
         position: absolute;
-        z-index: 7;
+        inset: 0;
+        z-index: 6;
+        background: transparent;
         touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+}
+
+/* Unified Top Overlay Bar Inside #ytm-shorts-card (Both Mobile & Desktop) */
+.ytm-shorts-card-topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 14px;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.22) 68%, transparent 100%);
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.ytm-shorts-hdr-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.ytm-shorts-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+.ytm-shorts-counter {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.88);
+    background: rgba(15, 15, 20, 0.56);
+    padding: 3px 8px;
+    border-radius: 999px;
+}
+
+.ytm-shorts-top-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.ytm-shorts-top-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(15, 15, 20, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.14s ease, color 0.15s ease;
+}
+
+.ytm-shorts-top-btn:hover,
+.ytm-shorts-top-btn:active {
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.05);
+}
+
+.ytm-shorts-top-btn.is-muted {
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.45);
+    background: rgba(127, 29, 29, 0.58);
+}
+
+/* Sleek 2.5px Hairline Progress Bar at Bottom Edge of Shorts Card */
+.ytm-shorts-hairline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    z-index: 13;
+    background: rgba(255, 255, 255, 0.22);
+    pointer-events: none;
+}
+
+.ytm-shorts-hairline-fill {
+    width: 0%;
+    height: 100%;
+    background: #ff0033;
+    transition: width 0.25s linear;
+}
+
+/* Clear Screen Mode (hides all UI overlays; single tap restores) */
+.ytm-shorts-stage.is-clear-screen .ytm-shorts-card-topbar,
+.ytm-shorts-stage.is-clear-screen .ytm-shorts-overlay-meta,
+.ytm-shorts-stage.is-clear-screen .ytm-shorts-actions,
+.ytm-shorts-stage.is-clear-screen .ytm-shorts-hairline {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* YouTube Mobile-Style Shorts 3-Dots Bottom Sheet (Mobile & Desktop) */
+.ytm-shorts-sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.ytm-shorts-sheet-overlay[hidden] {
+    display: none !important;
+}
+
+.ytm-shorts-sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.58);
+    backdrop-filter: blur(2px);
+}
+
+.ytm-shorts-sheet {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 440px;
+    background: #212121;
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: none;
+    padding: 8px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.72);
+    animation: ytmSheetUp 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    max-height: 78dvh;
+    overflow-y: auto;
+}
+
+@media (min-width: 901px) {
+    .ytm-shorts-sheet-overlay {
+        align-items: center;
     }
 
-    .ytm-shorts-swipe-left {
-        left: 0;
-        top: 56px;
-        bottom: 140px;
-        width: 54px;
+    .ytm-shorts-sheet {
+        max-width: 340px;
+        border-radius: 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 10px 0 12px;
     }
+}
 
-    .ytm-shorts-swipe-top {
-        left: 0;
-        right: 0;
-        top: 0;
-        height: 68px;
-    }
+@keyframes ytmSheetUp {
+    from { transform: translateY(28px); opacity: 0.4; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.ytm-shorts-sheet-handle {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+    margin: 2px auto 10px;
+}
+
+.ytm-shorts-sheet-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.ytm-shorts-sheet-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 18px;
+    background: transparent;
+    border: none;
+    color: #f1f5f9;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.ytm-shorts-sheet-row:hover,
+.ytm-shorts-sheet-row:active {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.ytm-shorts-sheet-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.ytm-shorts-sheet-icon {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #f8fafc;
+    flex-shrink: 0;
+}
+
+.ytm-shorts-sheet-val {
+    font-size: 0.82rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.ytm-shorts-sheet-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: 4px 0;
+}
+
+.ytm-shorts-tap-feedback {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(0.7);
+    z-index: 9;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.62);
+    color: #ffffff;
+    font-size: 1.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.22s ease;
+}
+
+.ytm-shorts-tap-feedback.is-showing {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
 }
 
 /* --- Shared Shorts Inner Elements (Player, Backdrop, Overlay, Actions, Transitions) --- */
@@ -7835,8 +8119,8 @@ body.is-yt-mobile-ui .ytm-shell.is-shorts-mode .ytm-shorts-stage {
     right: 0;
     bottom: 0;
     z-index: 8;
-    padding: 36px 68px 16px 14px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.45) 58%, transparent 100%);
+    padding: 28px 64px 14px 14px;
+    background: linear-gradient(to top, #000000 0%, #000000 72%, rgba(0, 0, 0, 0.72) 88%, transparent 100%);
     display: flex;
     flex-direction: column;
     gap: 6px;
