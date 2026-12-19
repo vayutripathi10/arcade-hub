@@ -627,7 +627,23 @@ export default {
                     }
                 });
 
-                const searchRes = new Response(JSON.stringify({ query: q, page, filter: filter || 'all', items }), {
+                const shorts = [];
+                if (page === 1 && (!filter || filter === 'all')) {
+                    const seenShorts = new Set();
+                    for (const html of htmlList) {
+                        if (!html || shorts.length >= 14) break;
+                        const foundShorts = extractShortsFromHtml(html, 14, q);
+                        for (const s of foundShorts) {
+                            if (s && s.videoId && !seenShorts.has(s.videoId)) {
+                                seenShorts.add(s.videoId);
+                                shorts.push(s);
+                                if (shorts.length >= 14) break;
+                            }
+                        }
+                    }
+                }
+
+                const searchRes = new Response(JSON.stringify({ query: q, page, filter: filter || 'all', items, shorts }), {
                     status: 200,
                     headers: {
                         ...corsHeaders,

@@ -129,7 +129,7 @@
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap"></noscript>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=105">
+    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=111">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:site_name" content="Arcade Hub">
@@ -905,22 +905,6 @@
 
             <!-- Dedicated YouTube-Style Vertical Shorts Stage (Desktop & Mobile) -->
             <section class="ytm-shorts-stage" id="ytm-shorts-stage" hidden aria-label="Sonora Shorts Player">
-                <!-- Floating Mobile Top Bar (Quick Exit + Shorts Badge + Counter) -->
-                <div class="ytm-shorts-mobile-hdr">
-                    <button type="button" class="ytm-shorts-exit-btn" id="ytm-shorts-exit-btn" aria-label="Back to Sonora Home" title="Back to Home">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                        <span>Home</span>
-                    </button>
-                    <div class="ytm-shorts-brand-pill">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-                            <path d="M17.77 10.32l-1.2-.5L18 9.06a3.74 3.74 0 0 0-3.5-6.62L6 6.94a3.74 3.74 0 0 0 .23 6.74l1.2.49L6 14.93a3.75 3.75 0 0 0 3.5 6.63l8.5-4.5a3.74 3.74 0 0 0-.23-6.74z" fill="#ff0033"/>
-                            <polygon points="10 14.65 15 12 10 9.35 10 14.65" fill="#ffffff"/>
-                        </svg>
-                        <span>Shorts</span>
-                    </div>
-                    <span class="ytm-shorts-counter" id="ytm-shorts-counter">1 / 1</span>
-                </div>
-
                 <!-- Interactive Stage Viewport (Wheel / Touch Swipe / Keyboard) -->
                 <div class="ytm-shorts-viewport" id="ytm-shorts-viewport">
                     <div class="ytm-shorts-stage-inner" id="ytm-shorts-stage-inner">
@@ -943,9 +927,31 @@
                                 <button type="button" class="ytm-shorts-skip-btn" id="ytm-shorts-skip-btn">Next Short ↓</button>
                             </div>
 
-                            <!-- Edge Swipe Zones (Allow smooth vertical thumb swiping on mobile without blocking center tap) -->
-                            <div class="ytm-shorts-swipe-zone ytm-shorts-swipe-left" aria-hidden="true"></div>
-                            <div class="ytm-shorts-swipe-zone ytm-shorts-swipe-top" aria-hidden="true"></div>
+                            <!-- Full-Card Swipe, Wheel & Tap-to-Pause Gesture Layer (Mobile + Desktop) -->
+                            <div class="ytm-shorts-gesture-layer" id="ytm-shorts-gesture-layer" aria-hidden="true"></div>
+                            <div class="ytm-shorts-tap-feedback" id="ytm-shorts-tap-feedback" aria-hidden="true"></div>
+
+                            <!-- Unified Top Overlay Bar Inside Card (YouTube Shorts Style: Left Shorts+Count | Right Sound + 3-Dots) -->
+                            <div class="ytm-shorts-card-topbar" id="ytm-shorts-card-topbar">
+                                <div class="ytm-shorts-hdr-left">
+                                    <div class="ytm-shorts-brand-pill">
+                                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                                            <path d="M17.77 10.32l-1.2-.5L18 9.06a3.74 3.74 0 0 0-3.5-6.62L6 6.94a3.74 3.74 0 0 0 .23 6.74l1.2.49L6 14.93a3.75 3.75 0 0 0 3.5 6.63l8.5-4.5a3.74 3.74 0 0 0-.23-6.74z" fill="#ff0033"/>
+                                            <polygon points="10 14.65 15 12 10 9.35 10 14.65" fill="#ffffff"/>
+                                        </svg>
+                                        <span>Shorts</span>
+                                    </div>
+                                    <span class="ytm-shorts-counter" id="ytm-shorts-counter">1 / 1</span>
+                                </div>
+                                <div class="ytm-shorts-top-actions">
+                                    <button type="button" class="ytm-shorts-top-btn" id="ytm-shorts-vol-btn" title="Mute / Unmute" aria-label="Mute Short">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                                    </button>
+                                    <button type="button" class="ytm-shorts-top-btn" id="ytm-shorts-more-btn" title="More options" aria-label="More Short options">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
+                                    </button>
+                                </div>
+                            </div>
 
                             <!-- Bottom-Left Channel & Title Scrim (YouTube Shorts Style) -->
                             <div class="ytm-shorts-overlay-meta" id="ytm-shorts-overlay-meta">
@@ -956,6 +962,11 @@
                                 </div>
                                 <div class="ytm-shorts-title" id="ytm-shorts-title">Loading Shorts…</div>
                                 <div class="ytm-shorts-meta-sub" id="ytm-shorts-meta-sub"></div>
+                            </div>
+
+                            <!-- Sleek 2.5px Hairline Progress Bar (Exact YouTube Shorts look, zero bulky player chrome) -->
+                            <div class="ytm-shorts-hairline" aria-hidden="true">
+                                <div class="ytm-shorts-hairline-fill" id="ytm-shorts-hairline-fill"></div>
                             </div>
                         </div>
 
@@ -1022,6 +1033,15 @@
                         <span id="ytm-shorts-peek-title">Up next…</span>
                         <span class="ytm-shorts-peek-arrow">↓</span>
                     </button>
+                </div>
+
+                <!-- Native YouTube-Style Shorts 3-Dots Bottom Sheet (Works smoothly on Mobile & Desktop) -->
+                <div class="ytm-shorts-sheet-overlay" id="ytm-shorts-sheet-overlay" hidden role="dialog" aria-modal="true" aria-label="Short Options">
+                    <div class="ytm-shorts-sheet-backdrop" id="ytm-shorts-sheet-backdrop"></div>
+                    <div class="ytm-shorts-sheet" id="ytm-shorts-sheet">
+                        <div class="ytm-shorts-sheet-handle" aria-hidden="true"></div>
+                        <div class="ytm-shorts-sheet-list" id="ytm-shorts-sheet-list"></div>
+                    </div>
                 </div>
             </section>
 
@@ -1185,7 +1205,7 @@
     <script src="shared/ambient-geo.js?v=5" defer></script>
     <script src="shared/device-experience.js?v=2" defer></script>
     <script src="sonora-frontend/keyword-store.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=112" defer></script>
+    <script src="sonora-frontend/sonora.js?v=118" defer></script>
     <script src="shared/pwa-setup.js?v=326" defer></script>
 </body>
 </html>
