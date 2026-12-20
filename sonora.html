@@ -120,16 +120,19 @@
     }
     </script>
 
-    <!-- Fast Preconnects for Mobile Data (Cloudflare API, YouTube Thumbnails, Fonts) -->
+    <!-- Fast Preconnects & DNS Prefetch for Mobile Data (Cloudflare API, YouTube Thumbnails, Fonts) -->
     <link rel="preconnect" href="https://sonora-yt-search.vayutripathi.workers.dev" crossorigin>
+    <link rel="dns-prefetch" href="https://sonora-yt-search.vayutripathi.workers.dev">
     <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
+    <link rel="dns-prefetch" href="https://i.ytimg.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap"></noscript>
 
-    <!-- Stylesheets -->
-    <link rel="stylesheet" href="sonora-frontend/sonora.css?v=111">
+    <!-- Preload & Load Minified Stylesheet -->
+    <link rel="preload" href="sonora-frontend/dist/sonora.min.css?v=113" as="style">
+    <link rel="stylesheet" href="sonora-frontend/dist/sonora.min.css?v=113">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:site_name" content="Arcade Hub">
@@ -873,8 +876,11 @@
                             <button type="button" class="ytm-np-btn" id="ytm-np-save" title="Save to Watch Later" aria-label="Watch Later">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
                             </button>
+                            <button type="button" class="ytm-np-btn" id="ytm-np-library" title="Add to Library" aria-label="Add to Library">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+                            </button>
                             <button type="button" class="ytm-np-btn" id="ytm-np-queue" title="Add to Queue" aria-label="Add to Queue">
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h14"/><path d="M3 12h14"/><path d="M3 18h8"/><line x1="17" y1="15" x2="17" y2="21"/><line x1="14" y1="18" x2="20" y2="18"/></svg>
                             </button>
                             <button type="button" class="ytm-np-btn" id="ytm-np-share" title="Share" aria-label="Share">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
@@ -1201,11 +1207,11 @@
         </div>
     </div>
 
-    <!-- Scripts -->
+    <!-- Scripts (Minified Core + Lazy-Loaded Shorts & Audio Modules) -->
     <script src="shared/ambient-geo.js?v=5" defer></script>
     <script src="shared/device-experience.js?v=2" defer></script>
-    <script src="sonora-frontend/keyword-store.js?v=2" defer></script>
-    <script src="sonora-frontend/sonora.js?v=118" defer></script>
+    <script src="sonora-frontend/dist/keyword-store.min.js?v=3" defer></script>
+    <script src="sonora-frontend/dist/sonora.min.js?v=123" defer></script>
     <script src="shared/pwa-setup.js?v=326" defer></script>
 </body>
 </html>
