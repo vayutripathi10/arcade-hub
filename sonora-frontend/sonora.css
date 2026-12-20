@@ -4682,7 +4682,7 @@ body.eco-mode .player-pane {
 .ytm-lib-side-overlay {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: 220;
     display: flex;
 }
 
@@ -4838,6 +4838,145 @@ body.eco-mode .player-pane {
 
 .ytm-side-act-btn:hover {
     background: rgba(255, 255, 255, 0.14);
+}
+
+.ytm-side-remove-btn {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.25);
+    background: rgba(239, 68, 68, 0.08);
+}
+
+.ytm-side-remove-btn:hover {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #ffffff;
+}
+
+.ytm-lib-create-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ytm-lib-create-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f8fafc;
+    font-size: 0.8rem;
+    outline: none;
+}
+
+.ytm-lib-create-input:focus {
+    border-color: rgba(167, 139, 250, 0.65);
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.ytm-lib-create-btn {
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 92, 246, 0.45);
+    background: rgba(139, 92, 246, 0.22);
+    color: #f5f3ff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.ytm-lib-create-btn:hover {
+    background: rgba(139, 92, 246, 0.36);
+}
+
+.ytm-lib-sec {
+    margin-bottom: 6px;
+}
+
+.ytm-lib-sec-custom {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 4px;
+}
+
+.ytm-lib-sec-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px 7px;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    backdrop-filter: blur(8px);
+}
+
+.ytm-lib-sec-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ytm-lib-sec-icon {
+    font-size: 0.88rem;
+    flex-shrink: 0;
+}
+
+.ytm-lib-sec-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ytm-lib-sec-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.ytm-lib-del-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(239, 68, 68, 0.32);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    font-size: 0.71rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ytm-lib-del-btn:hover,
+.ytm-lib-del-btn.is-confirming {
+    background: #dc2626;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+
+.ytm-lib-sec-empty {
+    padding: 10px 14px;
+    font-size: 0.76rem;
+    color: #94a3b8;
 }
 
 .ytm-hub-home-btn {
@@ -8420,4 +8559,50 @@ body:not(.is-yt-mobile-ui) .ytm-mini-player {
 .ytm-mini-close-btn:hover {
     background: rgba(239, 68, 68, 0.22);
     color: #fca5a5;
+}
+
+/* =========================================================================
+   PERFORMANCE OPTIMIZATIONS: content-visibility, CLS stability & GPU hints
+   ========================================================================= */
+.ytm-video-card,
+.yt-live-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 270px;
+}
+
+.ytm-shell.has-active-player .ytm-video-card,
+.ytm-shell.is-watch-mode .ytm-video-card {
+    contain-intrinsic-size: auto 96px;
+}
+
+.track-item,
+.ytm-lib-side-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 72px;
+}
+
+.ytm-shorts-shelf {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 310px;
+}
+
+.ytm-short-shelf-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 250px;
+}
+
+.ytm-continue-card,
+.ytm-cw-card,
+.ytm-trending-card,
+.ytm-foryou-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+}
+
+.ytm-thumb-box {
+    aspect-ratio: 16 / 9;
+}
+
+.ytm-shorts-stage-inner {
+    will-change: transform;
 }
