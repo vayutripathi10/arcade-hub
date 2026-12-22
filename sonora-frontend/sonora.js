@@ -3309,15 +3309,21 @@
                             });
                         } catch {}
                     }
-                } else if (data.event === 'onError') {
+                } else if (data.event === 'onError' || (data.event === 'infoDelivery' && data.info && typeof data.info.errorCode === 'number')) {
+                    const errCode = data.event === 'onError' ? Number(data.info) : Number(data.info && data.info.errorCode);
+                    if (data.event === 'infoDelivery' && ![2, 5, 100, 101, 150].includes(errCode)) return;
+                    // Option 2: Auto-hide unavailable/embed-blocked video so it never reappears in feeds
+                    if (STATE.activeVideoId && typeof window._markVideoUnavailable === 'function') {
+                        window._markVideoUnavailable(STATE.activeVideoId);
+                    }
                     // Do NOT auto-play next video or library track when a video is unavailable/unsupported.
                     STATE.isPlaying = false;
                     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
                     if (STATE.bgAudio && !STATE.bgAudio.paused) {
                         try { STATE.bgAudio.pause(); } catch {}
                     }
-                    showPlayerUnavailableOverlay('This video is unavailable', 'Try another video');
-                    showToast('This video is unavailable — try another video');
+                    showPlayerUnavailableOverlay('This video is unavailable', 'Removed from your feed · Try another video');
+                    showToast('Video unavailable on embed — auto-hidden from feed');
                 } else if (data.event === 'onStateChange') {
                     if (data.info === 1) {
                         STATE.isPlaying = true;
@@ -4721,7 +4727,7 @@
                 if (!videoId) return;
                 const set = getHiddenVideos();
                 set.add(videoId);
-                const trimmed = Array.from(set).slice(-200);
+                const trimmed = Array.from(set).slice(-250);
                 try { localStorage.setItem(YTM_HIDDEN_KEY, JSON.stringify(trimmed)); } catch {}
                 showToast('Video hidden from feed', {
                     actionLabel: 'Undo',
@@ -4730,6 +4736,37 @@
                 });
                 renderYtmView();
             };
+
+            const markVideoUnavailableSilently = (videoId) => {
+                if (!videoId) return;
+                const set = getHiddenVideos();
+                if (!set.has(videoId)) {
+                    set.add(videoId);
+                    const trimmed = Array.from(set).slice(-250);
+                    try { localStorage.setItem(YTM_HIDDEN_KEY, JSON.stringify(trimmed)); } catch {}
+                }
+                const stripId = (arr) => Array.isArray(arr) ? arr.filter(x => x && x.videoId !== videoId) : arr;
+                ytmWatchNextState.items = stripId(ytmWatchNextState.items);
+                ytmTrendingState.items = stripId(ytmTrendingState.items);
+                ytmForYouState.items = stripId(ytmForYouState.items);
+                ytmPersonalHomeState.items = stripId(ytmPersonalHomeState.items);
+                ytmHomeShortsState.items = stripId(ytmHomeShortsState.items);
+                Object.keys(ytmCategoryFeeds).forEach(k => {
+                    if (ytmCategoryFeeds[k] && Array.isArray(ytmCategoryFeeds[k].items)) {
+                        ytmCategoryFeeds[k].items = stripId(ytmCategoryFeeds[k].items);
+                    }
+                });
+                if (STATE.liveSearchResults && Array.isArray(STATE.liveSearchResults.items)) {
+                    STATE.liveSearchResults.items = stripId(STATE.liveSearchResults.items);
+                }
+                if (feedEl) {
+                    const escapedId = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+                        ? CSS.escape(videoId)
+                        : String(videoId).replace(/["\\]/g, '\\$&');
+                    feedEl.querySelectorAll(`[data-video-id="${escapedId}"]`).forEach(el => el.remove());
+                }
+            };
+            window._markVideoUnavailable = markVideoUnavailableSilently;
 
             const detectSeriesInfo = (title) => {
                 const raw = String(title || '').trim();
@@ -5562,8 +5599,8 @@
             const ensureShortsEngine = () => {
                 if (_shortsEngine) return Promise.resolve(_shortsEngine);
                 if (_shortsEnginePromise) return _shortsEnginePromise;
-                _shortsEnginePromise = import('/sonora-frontend/dist/shorts-engine.min.js?v=2')
-                    .catch(() => import('/sonora-frontend/shorts-engine.js?v=2'))
+                _shortsEnginePromise = import('/sonora-frontend/dist/shorts-engine.min.js?v=3')
+                    .catch(() => import('/sonora-frontend/shorts-engine.js?v=3'))
                     .then((mod) => {
                         if (mod && typeof mod.createShortsEngine === 'function') {
                             _shortsEngine = mod.createShortsEngine({
@@ -5598,7 +5635,8 @@
                                 shareSonoraTrack,
                                 toggleFollowChannel,
                                 hideVideoId,
-                                hideChannelName
+                                hideChannelName,
+                                markVideoUnavailableSilently
                             });
                         }
                         return _shortsEngine;
@@ -6423,16 +6461,18 @@
                         feedEl.appendChild(hdr);
                         feedEl.appendChild(createLiveSkeletonGrid(6));
                     } else if (liveState && liveState.items.length) {
+                        const searchHiddenSet = getHiddenVideos();
+                        const visibleSearchItems = liveState.items.filter(x => x && (x.isPlaylist || !searchHiddenSet.has(x.videoId)));
                         const hdr = document.createElement('div');
                         hdr.className = 'yt-live-header';
-                        hdr.innerHTML = `<span>▶ YouTube Results (${liveState.items.length})</span>`;
+                        hdr.innerHTML = `<span>▶ YouTube Results (${visibleSearchItems.length})</span>`;
                         feedEl.appendChild(hdr);
                         const searchShorts = (ytmSearchFilter === 'all' && Array.isArray(liveState.shorts))
-                            ? liveState.shorts.filter(s => s && s.videoId && !getHiddenVideos().has(s.videoId))
+                            ? liveState.shorts.filter(s => s && s.videoId && !searchHiddenSet.has(s.videoId))
                             : [];
-                        if (searchShorts.length && liveState.items.length > 2) {
-                            const topPart = liveState.items.slice(0, 3);
-                            const restPart = liveState.items.slice(3);
+                        if (searchShorts.length && visibleSearchItems.length > 2) {
+                            const topPart = visibleSearchItems.slice(0, 3);
+                            const restPart = visibleSearchItems.slice(3);
                             feedEl.appendChild(createLiveThumbnailGrid3(topPart, (track) => {
                                 selectAndPlayInYtm(track, true);
                             }));
@@ -6445,7 +6485,7 @@
                                 }));
                             }
                         } else {
-                            feedEl.appendChild(createLiveThumbnailGrid3(liveState.items, (track) => {
+                            feedEl.appendChild(createLiveThumbnailGrid3(visibleSearchItems, (track) => {
                                 selectAndPlayInYtm(track, true);
                             }));
                             if (searchShorts.length) {
