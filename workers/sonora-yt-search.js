@@ -31,6 +31,147 @@ const CORS_HEADERS = {
     'Content-Type': 'application/json; charset=utf-8'
 };
 
+function getYouTubeApiKey(env) {
+    if (!env) return '';
+    return String(env.YOUTUBE_API_KEY || env.YT_API_KEY || '').trim();
+}
+
+// Option 2 (Zero-API-Key): Skip Members-Only, Upcoming/Premiere & Paid items right at HTML parse time
+function isUnplayableVideoRenderer(v) {
+    if (!v || typeof v !== 'object') return true;
+    if (v.upcomingEventData) return true;
+    const badges = Array.isArray(v.badges) ? v.badges : [];
+    for (const b of badges) {
+        const mr = b && b.metadataBadgeRenderer;
+        if (!mr) continue;
+        const style = String(mr.style || '').toUpperCase();
+        const label = String(mr.label || '').toLowerCase();
+        if (style.includes('MEMBERS_ONLY') || style.includes('COMMERCE')) return true;
+        if (/\b(members?\s+only|upcoming|premiere|buy or rent)\b/i.test(label)) return true;
+    }
+    const overlays = Array.isArray(v.thumbnailOverlays) ? v.thumbnailOverlays : [];
+    for (const ov of overlays) {
+        const ts = ov && ov.thumbnailOverlayTimeStatusRenderer;
+        if (ts && String(ts.style || '').toUpperCase() === 'UPCOMING') return true;
+    }
+    return false;
+}
+
+// Option 1 (1 unit = 50 videos): Batch-check official YouTube Data API v3 status.embeddable + privacyStatus
+async function getBlockedEmbedIds(videoIds, apiKey, ctx) {
+    const blocked = new Set();
+    if (!apiKey || !Array.isArray(videoIds) || !videoIds.length) return blocked;
+
+    const uniqueIds = [];
+    const seen = new Set();
+    for (const rawId of videoIds) {
+        const id = typeof rawId === 'string' ? rawId.trim() : '';
+        if (/^[a-zA-Z0-9_-]{11}$/.test(id) && !seen.has(id)) {
+            seen.add(id);
+            uniqueIds.push(id);
+        }
+    }
+    if (!uniqueIds.length) return blocked;
+
+    // Split into chunks of 50 (YouTube Data API v3 max per 1-unit call)
+    const chunks = [];
+    for (let i = 0; i < uniqueIds.length; i += 50) {
+        chunks.push(uniqueIds.slice(i, i + 50));
+    }
+
+    const edgeCache = (typeof caches !== 'undefined' && caches.default) ? caches.default : null;
+
+    await Promise.allSettled(chunks.map(async (chunk) => {
+        const sortedKey = chunk.slice().sort().join(',');
+        const cacheReq = edgeCache
+            ? new Request(`https://sonora-embed-status.internal/v1?ids=${encodeURIComponent(sortedKey)}`, { method: 'GET' })
+            : null;
+
+        if (edgeCache && cacheReq) {
+            try {
+                const hit = await edgeCache.match(cacheReq);
+                if (hit) {
+                    const cachedBlocked = await hit.json();
+                    if (Array.isArray(cachedBlocked)) {
+                        cachedBlocked.forEach(id => blocked.add(id));
+                        return;
+                    }
+                }
+            } catch {}
+        }
+
+        try {
+            const apiUrl = `https://www.googleapis.com/youtube/v3/videos?part=status&fields=items(id,status(embeddable,privacyStatus))&id=${encodeURIComponent(chunk.join(','))}&key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(apiUrl);
+            if (!res.ok) return; // Fail-open safely on quotaExceeded or transient errors
+            const data = await res.json();
+            if (!data || !Array.isArray(data.items)) return;
+
+            const statusById = new Map();
+            for (const entry of data.items) {
+                if (entry && entry.id) statusById.set(entry.id, entry.status || {});
+            }
+
+            const chunkBlocked = [];
+            for (const id of chunk) {
+                const st = statusById.get(id);
+                // Missing from API response (deleted/private) OR embeddable === false OR non-public
+                if (!st || st.embeddable === false || (st.privacyStatus && st.privacyStatus !== 'public')) {
+                    blocked.add(id);
+                    chunkBlocked.push(id);
+                }
+            }
+
+            if (edgeCache && cacheReq && ctx && typeof ctx.waitUntil === 'function') {
+                ctx.waitUntil(edgeCache.put(cacheReq, new Response(JSON.stringify(chunkBlocked), {
+                    status: 200,
+                    headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'Cache-Control': 'public, max-age=21600'
+                    }
+                })));
+            }
+        } catch {
+            // Fail-open safely on network errors
+        }
+    }));
+
+    return blocked;
+}
+
+async function filterEmbeddableLists(lists, apiKey, ctx) {
+    if (!apiKey || !Array.isArray(lists) || !lists.length) {
+        return { lists, filteredCount: 0, active: false };
+    }
+    const allIds = [];
+    for (const list of lists) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+            if (item && !item.isPlaylist && item.videoId) {
+                allIds.push(item.videoId);
+            }
+        }
+    }
+    if (!allIds.length) return { lists, filteredCount: 0, active: true };
+
+    const blocked = await getBlockedEmbedIds(allIds, apiKey, ctx);
+    if (!blocked.size) return { lists, filteredCount: 0, active: true };
+
+    let removed = 0;
+    const filteredLists = lists.map(list => {
+        if (!Array.isArray(list)) return list;
+        return list.filter(item => {
+            if (!item || item.isPlaylist) return true;
+            if (blocked.has(item.videoId)) {
+                removed++;
+                return false;
+            }
+            return true;
+        });
+    });
+    return { lists: filteredLists, filteredCount: removed, active: true };
+}
+
 function extractLockupItem(lvm) {
     if (!lvm || typeof lvm !== 'object') return null;
     const contentType = String(lvm.contentType || '');
@@ -67,6 +208,17 @@ function extractLockupItem(lvm) {
         const b2 = ov && ov.thumbnailBottomOverlayViewModel && ov.thumbnailBottomOverlayViewModel.badges && ov.thumbnailBottomOverlayViewModel.badges[0] && ov.thumbnailBottomOverlayViewModel.badges[0].thumbnailBadgeViewModel;
         const txt = (b1 && b1.text) || (b2 && b2.text) || '';
         if (txt) { badgeText = txt; break; }
+    }
+    if (!isPlaylist && /\b(upcoming|premiere|members?\s+only)\b/i.test(badgeText)) return null;
+    const metadataBadges = (meta && meta.metadata && meta.metadata.contentMetadataViewModel && Array.isArray(meta.metadata.contentMetadataViewModel.metadataRows))
+        ? meta.metadata.contentMetadataViewModel.metadataRows
+        : [];
+    for (const row of metadataBadges) {
+        if (!row || !Array.isArray(row.metadataParts)) continue;
+        for (const p of row.metadataParts) {
+            const txt = p && p.text && p.text.content ? String(p.text.content) : '';
+            if (/\b(members?\s+only|buy or rent)\b/i.test(txt)) return null;
+        }
     }
     const sources = thumbModel && thumbModel.image && Array.isArray(thumbModel.image.sources) ? thumbModel.image.sources : [];
     const thumbUrl = sources.length ? sources[sources.length - 1].url : '';
@@ -112,6 +264,7 @@ function extractVideosFromHtml(html, limit = 18, includePlaylists = false) {
         if (!node || typeof node !== 'object' || results.length >= limit) return;
         if (node.videoRenderer && node.videoRenderer.videoId) {
             const v = node.videoRenderer;
+            if (isUnplayableVideoRenderer(v)) return;
             if (!seen.has(v.videoId)) {
                 seen.add(v.videoId);
                 results.push({
@@ -255,6 +408,7 @@ function extractShortsFromHtml(html, limit = 24, fallbackTag = 'Shorts') {
         }
         if (node.videoRenderer && node.videoRenderer.videoId) {
             const v = node.videoRenderer;
+            if (isUnplayableVideoRenderer(v)) return;
             const hasReel = !!(v.navigationEndpoint && v.navigationEndpoint.reelWatchEndpoint);
             const durText = (v.lengthText && v.lengthText.simpleText) || '';
             const secs = parseDurationToSeconds(durText);
@@ -539,9 +693,10 @@ function getWorkerCategoryQueryForPage(category, page = 1) {
 
 async function fetchWorkerCategoryItems(category, env, region, limit = 14, page = 1) {
     const safePage = Math.max(1, Math.min(4, page || 1));
+    const apiKey = getYouTubeApiKey(env);
     let items = null;
-    if (safePage === 1 && env && env.YT_API_KEY && (category === 'trending' || category === 'music')) {
-        items = await fetchTrendingFromYouTubeApi(env.YT_API_KEY, region);
+    if (safePage === 1 && apiKey && (category === 'trending' || category === 'music')) {
+        items = await fetchTrendingFromYouTubeApi(apiKey, region);
     }
     if (!items || !items.length) {
         const q = getWorkerCategoryQueryForPage(category, safePage);
@@ -561,6 +716,7 @@ export default {
 
         try {
             const url = new URL(request.url);
+            const apiKey = getYouTubeApiKey(env);
 
             if (url.pathname === '/search') {
                 const q = (url.searchParams.get('q') || '').trim().slice(0, 150);
@@ -575,7 +731,7 @@ export default {
                 }
 
                 const searchCache = caches.default;
-                const searchCacheKey = new Request(`https://sonora-search.internal/search?q=${encodeURIComponent(q.toLowerCase())}&page=${page}&sort=${encodeURIComponent(sort)}&filter=${encodeURIComponent(filter)}`, { method: 'GET' });
+                const searchCacheKey = new Request(`https://sonora-search.internal/v2/search?q=${encodeURIComponent(q.toLowerCase())}&page=${page}&sort=${encodeURIComponent(sort)}&filter=${encodeURIComponent(filter)}&ef=${apiKey ? 1 : 0}`, { method: 'GET' });
                 const cachedSearch = await searchCache.match(searchCacheKey);
                 if (cachedSearch) return cachedSearch;
 
@@ -643,14 +799,26 @@ export default {
                     }
                 }
 
-                const searchRes = new Response(JSON.stringify({ query: q, page, filter: filter || 'all', items, shorts }), {
+                const filteredSearch = await filterEmbeddableLists([items, shorts], apiKey, ctx);
+                const safeItems = filteredSearch.lists[0] || [];
+                const safeShorts = filteredSearch.lists[1] || [];
+
+                const searchRes = new Response(JSON.stringify({
+                    query: q,
+                    page,
+                    filter: filter || 'all',
+                    embedFiltered: filteredSearch.active,
+                    items: safeItems,
+                    shorts: safeShorts
+                }), {
                     status: 200,
                     headers: {
                         ...corsHeaders,
-                        'Cache-Control': 'public, max-age=600'
+                        'Cache-Control': 'public, max-age=600',
+                        'X-Sonora-Embed-Filter': filteredSearch.active ? 'active' : 'off'
                     }
                 });
-                if (items.length && ctx && typeof ctx.waitUntil === 'function') {
+                if (safeItems.length && ctx && typeof ctx.waitUntil === 'function') {
                     ctx.waitUntil(searchCache.put(searchCacheKey, searchRes.clone()));
                 }
                 return searchRes;
@@ -689,12 +857,15 @@ export default {
                         extra.forEach(x => { if (!seen.has(x.videoId)) { seen.add(x.videoId); items.push(x); } });
                     }
                 }
-                const hasMore = page < 5 && items.length > 0;
-                return new Response(JSON.stringify({ videoId: vid, page, hasMore, items }), {
+                const filteredRel = await filterEmbeddableLists([items], apiKey, ctx);
+                const safeRelItems = filteredRel.lists[0] || [];
+                const hasMore = page < 5 && safeRelItems.length > 0;
+                return new Response(JSON.stringify({ videoId: vid, page, hasMore, embedFiltered: filteredRel.active, items: safeRelItems }), {
                     status: 200,
                     headers: {
                         ...corsHeaders,
-                        'Cache-Control': 'public, max-age=600'
+                        'Cache-Control': 'public, max-age=600',
+                        'X-Sonora-Embed-Filter': filteredRel.active ? 'active' : 'off'
                     }
                 });
             }
@@ -730,25 +901,29 @@ export default {
                     const pos = slice.findIndex(x => x && x.videoId === afterVid);
                     slice = pos >= 0 ? slice.slice(pos + 1) : [];
                 }
-                const pageItems = slice.slice(0, pageSize).map((item, idx) => ({
+                const rawPageItems = slice.slice(0, pageSize).map((item, idx) => ({
                     ...item,
                     index: startIndex + idx + 1
                 }));
-                const loadedCount = startIndex + pageItems.length;
+                const filteredPl = await filterEmbeddableLists([rawPageItems], apiKey, ctx);
+                const pageItems = filteredPl.lists[0] || [];
+                const loadedCount = startIndex + rawPageItems.length;
                 const totalVideos = Math.max(data.totalVideos || 0, loadedCount);
-                const hasMore = pageItems.length > 0 && (slice.length > pageSize || loadedCount < totalVideos);
+                const hasMore = rawPageItems.length > 0 && (slice.length > pageSize || loadedCount < totalVideos);
                 return new Response(JSON.stringify({
                     playlistId: listId,
                     title: data.title,
                     totalVideos,
                     hasMore,
-                    nextCursorVideoId: pageItems.length ? pageItems[pageItems.length - 1].videoId : '',
+                    embedFiltered: filteredPl.active,
+                    nextCursorVideoId: rawPageItems.length ? rawPageItems[rawPageItems.length - 1].videoId : '',
                     items: pageItems
                 }), {
                     status: 200,
                     headers: {
                         ...corsHeaders,
-                        'Cache-Control': 'public, max-age=1800'
+                        'Cache-Control': 'public, max-age=1800',
+                        'X-Sonora-Embed-Filter': filteredPl.active ? 'active' : 'off'
                     }
                 });
             }
@@ -757,7 +932,7 @@ export default {
                 const rawRegion = (url.searchParams.get('region') || (request.cf && request.cf.country) || 'IN').toUpperCase();
                 const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
                 const cache = caches.default;
-                const cacheKey = new Request(`https://sonora-trending.internal/trending?region=${region}`, { method: 'GET' });
+                const cacheKey = new Request(`https://sonora-trending.internal/v2/trending?region=${region}&ef=${apiKey ? 1 : 0}`, { method: 'GET' });
                 const cached = await cache.match(cacheKey);
                 if (cached) {
                     return cached;
@@ -765,8 +940,8 @@ export default {
 
                 let items = null;
                 let source = 'fallback';
-                if (env && env.YT_API_KEY) {
-                    items = await fetchTrendingFromYouTubeApi(env.YT_API_KEY, region);
+                if (apiKey) {
+                    items = await fetchTrendingFromYouTubeApi(apiKey, region);
                     if (items && items.length) source = 'youtube-api';
                 }
                 if (!items || !items.length) {
@@ -774,19 +949,23 @@ export default {
                         headers: YT_HEADERS
                     });
                     const html = await ytRes.text();
-                    items = extractVideosFromHtml(html, 18);
+                    const rawItems = extractVideosFromHtml(html, 18);
+                    const filteredTr = await filterEmbeddableLists([rawItems], apiKey, ctx);
+                    items = filteredTr.lists[0] || [];
                 }
 
                 const response = new Response(JSON.stringify({
                     region,
                     source,
+                    embedFiltered: Boolean(apiKey),
                     updatedAt: new Date().toISOString(),
                     items
                 }), {
                     status: 200,
                     headers: {
                         ...corsHeaders,
-                        'Cache-Control': 'public, max-age=3600'
+                        'Cache-Control': 'public, max-age=3600',
+                        'X-Sonora-Embed-Filter': apiKey ? 'active' : 'off'
                     }
                 });
                 if (ctx && typeof ctx.waitUntil === 'function') {
@@ -802,14 +981,14 @@ export default {
                 const rawRegion = (url.searchParams.get('region') || (request.cf && request.cf.country) || 'IN').toUpperCase();
                 const region = /^[A-Z]{2}$/.test(rawRegion) ? rawRegion : 'IN';
                 const cache = caches.default;
-                const cacheKey = new Request(`https://sonora-feed.internal/feed?category=${category}&region=${region}&page=${page}&topic=${encodeURIComponent(topic.toLowerCase())}`, { method: 'GET' });
+                const cacheKey = new Request(`https://sonora-feed.internal/v2/feed?category=${category}&region=${region}&page=${page}&topic=${encodeURIComponent(topic.toLowerCase())}&ef=${apiKey ? 1 : 0}`, { method: 'GET' });
                 const cached = await cache.match(cacheKey);
                 if (cached) return cached;
 
                 let body;
                 if (category === 'home') {
                     const pageSize = 56;
-                    const poolKey = new Request(`https://sonora-feed.internal/home_pool?region=${region}`, { method: 'GET' });
+                    const poolKey = new Request(`https://sonora-feed.internal/v2/home_pool?region=${region}&ef=${apiKey ? 1 : 0}`, { method: 'GET' });
                     let poolData = null;
                     const cachedPoolRes = await cache.match(poolKey);
                     if (cachedPoolRes) {
@@ -832,10 +1011,14 @@ export default {
                                 }
                             }
                         }
+                        const filteredHome = await filterEmbeddableLists([allMixed, trending || []], apiKey, ctx);
+                        const safeMixed = filteredHome.lists[0] || [];
+                        const safeTrending = (filteredHome.lists[1] || []).slice(0, 12);
                         poolData = {
                             updatedAt: new Date().toISOString(),
-                            trending: (trending || []).slice(0, 12),
-                            allItems: allMixed
+                            embedFiltered: filteredHome.active,
+                            trending: safeTrending,
+                            allItems: safeMixed
                         };
                         if (ctx && typeof ctx.waitUntil === 'function') {
                             ctx.waitUntil(cache.put(poolKey, new Response(JSON.stringify(poolData), {
@@ -853,13 +1036,16 @@ export default {
                         page,
                         total: (poolData.allItems || []).length,
                         hasMore,
+                        embedFiltered: Boolean(poolData.embedFiltered || apiKey),
                         updatedAt: poolData.updatedAt,
                         trending: page === 1 ? (poolData.trending || []) : [],
                         items: slice
                     };
                 } else if (category === 'shorts') {
                     const safeShortsPage = Math.max(1, Math.min(8, page));
-                    const items = await fetchWorkerShortsItems(region, safeShortsPage, topic, 30);
+                    const rawItems = await fetchWorkerShortsItems(region, safeShortsPage, topic, 30);
+                    const filteredShorts = await filterEmbeddableLists([rawItems], apiKey, ctx);
+                    const items = filteredShorts.lists[0] || [];
                     const hasMore = safeShortsPage < 8 && items.length > 0;
                     body = {
                         category: 'shorts',
@@ -867,18 +1053,22 @@ export default {
                         topic,
                         page: safeShortsPage,
                         hasMore,
+                        embedFiltered: filteredShorts.active,
                         updatedAt: new Date().toISOString(),
                         items
                     };
                 } else {
                     const safeCatPage = Math.max(1, Math.min(4, page));
-                    const items = await fetchWorkerCategoryItems(category, env, region, 30, safeCatPage);
+                    const rawItems = await fetchWorkerCategoryItems(category, env, region, 30, safeCatPage);
+                    const filteredCat = await filterEmbeddableLists([rawItems], apiKey, ctx);
+                    const items = filteredCat.lists[0] || [];
                     const hasMore = safeCatPage < 4 && items.length > 0;
                     body = {
                         category,
                         region,
                         page: safeCatPage,
                         hasMore,
+                        embedFiltered: filteredCat.active,
                         updatedAt: new Date().toISOString(),
                         items
                     };
@@ -888,7 +1078,8 @@ export default {
                     status: 200,
                     headers: {
                         ...corsHeaders,
-                        'Cache-Control': 'public, max-age=3600'
+                        'Cache-Control': 'public, max-age=3600',
+                        'X-Sonora-Embed-Filter': apiKey ? 'active' : 'off'
                     }
                 });
                 if (ctx && typeof ctx.waitUntil === 'function') {

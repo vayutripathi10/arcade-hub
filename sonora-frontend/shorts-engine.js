@@ -32,8 +32,11 @@ export function createShortsEngine(ctx) {
         shareSonoraTrack,
         toggleFollowChannel,
         hideVideoId,
-        hideChannelName
+        hideChannelName,
+        markVideoUnavailableSilently
     } = ctx;
+
+    let consecutiveErrorSkips = 0;
 
     const shortsStageEl = document.getElementById('ytm-shorts-stage');
     const shortsViewportEl = document.getElementById('ytm-shorts-viewport');
@@ -961,6 +964,7 @@ export function createShortsEngine(ctx) {
             } else if (data.event === 'onStateChange') {
                 if (data.info === 1) {
                     ytmShortsState.isPlaying = true;
+                    consecutiveErrorSkips = 0;
                 } else if (data.info === 2) {
                     ytmShortsState.isPlaying = false;
                 } else if (data.info === 0) {
@@ -969,6 +973,7 @@ export function createShortsEngine(ctx) {
             } else if (data.event === 'infoDelivery' && data.info) {
                 if (data.info.playerState === 1) {
                     ytmShortsState.isPlaying = true;
+                    consecutiveErrorSkips = 0;
                 } else if (data.info.playerState === 2) {
                     ytmShortsState.isPlaying = false;
                 } else if (data.info.playerState === 0) {
@@ -1001,7 +1006,25 @@ export function createShortsEngine(ctx) {
                 const code = data.event === 'onError' ? data.info : (data.info && data.info.errorCode);
                 if ([2, 5, 100, 101, 150].includes(Number(code))) {
                     ytmShortsState.iframeReady = false;
-                    if (shortsUnavailEl) shortsUnavailEl.removeAttribute('hidden');
+                    const cur = getActiveShortItem();
+                    if (cur && cur.videoId) {
+                        if (typeof markVideoUnavailableSilently === 'function') {
+                            markVideoUnavailableSilently(cur.videoId);
+                        }
+                        ytmShortsState.items = ytmShortsState.items.filter(s => s && s.videoId !== cur.videoId);
+                    }
+                    if (consecutiveErrorSkips < 3 && ytmShortsState.items.length > 0) {
+                        consecutiveErrorSkips += 1;
+                        if (ytmShortsState.index >= ytmShortsState.items.length) {
+                            ytmShortsState.index = Math.max(0, ytmShortsState.items.length - 1);
+                        }
+                        showToast('Skipping unavailable Short…');
+                        setTimeout(() => {
+                            if (ytmShortsState.active) renderCurrentShort(1);
+                        }, 550);
+                    } else if (shortsUnavailEl) {
+                        shortsUnavailEl.removeAttribute('hidden');
+                    }
                 }
             }
         } catch {}
