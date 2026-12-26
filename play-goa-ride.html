@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="Play Goa Ride free online on Arcade Hub! Cruise, race, and deliver across sunny coastal Goa on a classic Vespa scooter or open-top beach jeep.">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="canonical" href="https://arcadehubplay.com/play-goa-ride">
+    <title>Play Goa Ride - Free 3D Coastal Driving &amp; Racing Game | Arcade Hub</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="hub-style.css?v=20">
+    <style>
+        html, body {
+            overflow-x: hidden;
+            max-width: 100vw;
+        }
+        .play-root {
+            background-color: #06070a;
+            color: #cbd5e1;
+            font-family: 'Outfit', sans-serif;
+            min-height: 100vh;
+            min-height: 100dvh;
+            width: 100%;
+            max-width: 100vw;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .play-main-container {
+            max-width: 1060px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 10px 16px 24px 16px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .play-console-wrapper { width: 100%; max-width: 100%; display: flex; justify-content: center; }
+        .play-console-holder { width: 100%; max-width: 980px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+        .play-console {
+            width: 100%;
+            max-width: 100%;
+            box-sizing: border-box;
+            height: min(580px, calc(100dvh - 96px));
+            background: #14101c;
+            border: 2px solid #ffd166;
+            box-shadow: 0 0 28px rgba(255, 174, 72, 0.24);
+            border-radius: 14px;
+            overflow: hidden;
+            position: relative;
+        }
+        .play-console:fullscreen,
+        .play-console:-webkit-full-screen {
+            height: 100dvh !important;
+            border-radius: 0 !important;
+            border: none !important;
+        }
+        .fullscreen-exit-btn {
+            display: none;
+            position: absolute;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999999;
+            background: rgba(16, 12, 24, 0.88);
+            border: 1.5px solid #ffd166;
+            color: #ffd166;
+            padding: 6px 14px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.78rem;
+            font-weight: 700;
+            border-radius: 999px;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+        }
+        .play-console:fullscreen .fullscreen-exit-btn,
+        .play-console:-webkit-full-screen .fullscreen-exit-btn,
+        .play-console.css-fullscreen-active .fullscreen-exit-btn {
+            display: inline-flex !important;
+            align-items: center;
+            gap: 6px;
+        }
+        .play-iframe { width: 100%; height: 100%; border: none; display: block; }
+        .console-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .hub-back-btn,
+        .fullscreen-btn {
+            background: rgba(14, 12, 24, 0.82);
+            border: 1px solid rgba(139, 92, 246, 0.55);
+            color: #e2e8f0;
+            padding: 7px 14px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.82rem;
+            font-weight: 700;
+            border-radius: 9px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 44px;
+        }
+        .fullscreen-btn {
+            border-color: #ffd166;
+            color: #ffd166;
+        }
+        .play-info-section {
+            background: rgba(14, 12, 24, 0.85);
+            border: 1px solid rgba(139, 92, 246, 0.25);
+            border-radius: 16px;
+            padding: 24px;
+        }
+        .play-info-section h1 { color: #fff; font-size: 1.5rem; margin: 0 0 10px; }
+        .play-info-section h3 { color: #ffd166; font-size: 1.1rem; margin: 16px 0 8px; }
+        .play-info-section p, .play-info-section li { font-size: 0.94rem; line-height: 1.6; color: rgba(255,255,255,0.78); }
+        .play-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .play-console.css-fullscreen-active {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100dvh !important;
+            z-index: 9999999 !important;
+            border-radius: 0 !important;
+            border: none !important;
+        }
+        body.css-fullscreen-open { overflow: hidden !important; position: fixed !important; width: 100vw !important; height: 100dvh !important; }
+        @media (max-width: 720px) {
+            .play-main-container { padding: 6px 8px 18px 8px; gap: 8px; }
+            .play-grid-2 { grid-template-columns: 1fr; }
+            .play-console { height: calc(100dvh - 76px); min-height: 300px; border-radius: 10px; }
+            .play-info-section { padding: 16px 14px; }
+        }
+        @media (max-height: 480px) and (orientation: landscape) {
+            .play-main-container { padding: 4px 6px 12px 6px; }
+            .play-console { height: calc(100dvh - 58px); min-height: 240px; }
+        }
+    </style>
+    <meta property="og:title" content="Play Goa Ride - Free 3D Coastal Driving &amp; Racing Game | Arcade Hub">
+    <meta property="og:description" content="Cruise, race, and deliver across sunny coastal Goa on a classic Vespa scooter or open-top beach jeep!">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://arcadehubplay.com/play-goa-ride">
+    <meta property="og:image" content="https://arcadehubplay.com/goa-ride-frontend/thumbnail.svg">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "name": "Goa Ride",
+      "url": "https://arcadehubplay.com/play-goa-ride",
+      "description": "Cruise, race, and deliver across sunny coastal Goa in Free Roam, Task Mode, and Race Mode.",
+      "genre": ["Driving", "Racing", "Open World"],
+      "gamePlatform": ["Web Browser", "Desktop", "Mobile"],
+      "applicationCategory": "GameApplication",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    }
+    </script>
+</head>
+<body>
+    <button id="menu-toggle" class="menu-toggle-btn" aria-label="Toggle Menu">
+        <span></span><span></span><span></span>
+    </button>
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <nav id="sidebar" class="sidebar-nav">
+        <button id="menu-close" class="menu-close-btn" aria-label="Close Menu">✕</button>
+        <div class="sidebar-header">
+            <h2>Arcade Hub</h2>
+            <div class="sidebar-divider"></div>
+        </div>
+        <div class="sidebar-links">
+            <a href="/" class="sidebar-link">🏠 Arcade Hub</a>
+            <a href="retro-hub" class="sidebar-link">🕹️ Retro Hub</a>
+            <a href="achievements" class="sidebar-link">🏆 Trophy Room</a>
+            <a href="pdf-tools" class="sidebar-link">🛠️ PDF Tools</a>
+            <a href="utility-hub" class="sidebar-link">⚙️ Utility Hub</a>
+            <a href="sonora" class="sidebar-link">🎵 Sonora</a>
+            <a href="/clipdeck" class="sidebar-link">🎬 ClipDeck</a>
+            <a href="play-goa-ride" class="sidebar-link active-hub">🌴 Goa Ride</a>
+            <a href="blog" class="sidebar-link">📝 Blog &amp; Guides</a>
+            <a href="about" class="sidebar-link">ℹ️ About Us</a>
+            <a href="contact" class="sidebar-link">✉️ Contact Us</a>
+            <button id="pwa-install-btn" class="pwa-install-btn hidden">📲 Install App</button>
+        </div>
+    </nav>
+
+    <div class="play-root">
+        <div class="play-main-container">
+            <div class="play-console-wrapper">
+                <div class="play-console-holder">
+                    <div class="play-console" id="playConsoleContainer">
+                        <button type="button" class="fullscreen-exit-btn" id="fsExitBtn" onclick="toggleFullscreen()" aria-label="Exit Fullscreen Mode">
+                            ✕ <span>Exit Fullscreen</span>
+                        </button>
+                        <iframe class="play-iframe" id="gameIframe" src="goa-ride-frontend/index.html?v=GoaRide_V4" title="Goa Ride" tabindex="0" allow="autoplay; fullscreen"></iframe>
+                    </div>
+                    <div class="console-actions">
+                        <a href="index.html" id="hub-btn" class="hub-back-btn">← Hub</a>
+                        <button class="fullscreen-btn" id="fullscreen-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+                            <span>⛶ Fullscreen</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <section class="play-info-section">
+                <h1>🌴 Play Goa Ride — Free 3D Coastal Driving &amp; Racing Game</h1>
+                <p>Cruise, race, and deliver across sunny coastal Goa! Hop on a classic Goan Vespa scooter or an open-top beach jeep and explore palm-lined Baga Beach Road, Portuguese Fontainhas heritage villas, Feni &amp; Seafood beach shacks, and lively Goan streets filled with walking pedestrians, yellow-and-black Goa taxis, and tourist buses.</p>
+                <div class="play-grid-2">
+                    <div>
+                        <h3>🎮 3 Exciting Modes</h3>
+                        <ul>
+                            <li><strong>🌴 Free Roam:</strong> Relaxed coastal exploration with 5 hidden scenic viewpoints.</li>
+                            <li><strong>📦 Task Mode:</strong> Deliver shack orders &amp; drop off tourists using the 3D floating directional arrow, glowing checkpoint path, and radar mini-map.</li>
+                            <li><strong>🏁 Race Mode:</strong> 2-lap coastal highway race vs 4 AI rivals with 3-2-1-GO start, Nitro boost pickups, and podium rewards.</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h3>🕹️ Controls (Desktop &amp; Mobile Landscape)</h3>
+                        <ul>
+                            <li><strong>Desktop:</strong> <strong>WASD</strong> / <strong>Arrow Keys</strong> to steer &amp; drive, <strong>Space</strong> to brake, <strong>Shift</strong> for Nitro Boost, <strong>H</strong> for Horn, <strong>P / Esc</strong> to Pause.</li>
+                            <li><strong>Mobile / Tablet:</strong> Automatic ergonomic touch controls appear on touchscreens — bottom-left steering (◀ ▶) and bottom-right gas (▲), brake (▼), and nitro (⚡).</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <footer class="site-footer">
+        <p>&copy; 2026 Arcade Hub. All rights reserved. | <a href="privacy">Privacy Policy</a> | <a href="tos">Terms of Service</a> | <a href="contact">Contact Us</a></p>
+    </footer>
+
+    <script>
+        function focusGameIframe() {
+            const iframe = document.getElementById('gameIframe');
+            if (!iframe) return;
+            try {
+                if (document.activeElement && document.activeElement !== iframe) {
+                    document.activeElement.blur();
+                }
+                iframe.focus();
+                if (iframe.contentWindow) {
+                    iframe.contentWindow.focus();
+                }
+            } catch (e) {}
+        }
+
+        async function tryLockLandscape() {
+            const iframe = document.getElementById('gameIframe');
+            let locked = false;
+            try {
+                if (screen.orientation && typeof screen.orientation.lock === 'function') {
+                    await screen.orientation.lock('landscape');
+                    locked = true;
+                }
+            } catch (err) {
+                locked = false;
+            }
+            try {
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.postMessage({ type: 'LANDSCAPE_LOCK_RESULT', locked }, '*');
+                }
+            } catch (e) {}
+            return locked;
+        }
+
+        function unlockOrientation() {
+            try {
+                if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+                    screen.orientation.unlock();
+                }
+            } catch (e) {}
+        }
+
+        function enterFullscreenAndLandscape() {
+            const container = document.getElementById('playConsoleContainer');
+            const isFS = !!(document.fullscreenElement || document.webkitFullscreenElement || container.classList.contains('css-fullscreen-active'));
+            if (isFS) {
+                tryLockLandscape();
+                focusGameIframe();
+                return;
+            }
+            let fellBack = false;
+            const ensureFallback = () => {
+                if (fellBack) return;
+                if (!(document.fullscreenElement || document.webkitFullscreenElement) && !container.classList.contains('css-fullscreen-active')) {
+                    fellBack = true;
+                    toggleCssFullscreen(container);
+                }
+                tryLockLandscape();
+            };
+            if (container.requestFullscreen) {
+                container.requestFullscreen().then(() => {
+                    tryLockLandscape();
+                    setTimeout(ensureFallback, 120);
+                }).catch(ensureFallback);
+                setTimeout(ensureFallback, 220);
+            } else if (container.webkitRequestFullscreen) {
+                container.webkitRequestFullscreen();
+                setTimeout(ensureFallback, 220);
+            } else {
+                ensureFallback();
+            }
+            setTimeout(() => {
+                updateFullscreenState();
+                focusGameIframe();
+            }, 150);
+        }
+
+        function toggleFullscreen() {
+            const container = document.getElementById('playConsoleContainer');
+            const isFS = !!(document.fullscreenElement || document.webkitFullscreenElement || container.classList.contains('css-fullscreen-active'));
+            if (!isFS) {
+                enterFullscreenAndLandscape();
+            } else {
+                unlockOrientation();
+                if (document.fullscreenElement || document.webkitFullscreenElement) {
+                    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+                    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                }
+                if (container.classList.contains('css-fullscreen-active')) toggleCssFullscreen(container);
+                setTimeout(() => {
+                    updateFullscreenState();
+                    focusGameIframe();
+                }, 140);
+            }
+        }
+        function toggleCssFullscreen(container) {
+            container.classList.toggle('css-fullscreen-active');
+            document.body.classList.toggle('css-fullscreen-open');
+            if (!container.classList.contains('css-fullscreen-active')) {
+                window.scrollTo(0, 0);
+            }
+            updateFullscreenState();
+            focusGameIframe();
+        }
+        function updateFullscreenState() {
+            const container = document.getElementById('playConsoleContainer');
+            const isFS = !!(document.fullscreenElement || document.webkitFullscreenElement || (container && container.classList.contains('css-fullscreen-active')));
+            const btn = document.getElementById('fullscreen-btn');
+            if (btn) btn.innerHTML = isFS ? '<span>✕ Exit Fullscreen</span>' : '<span>⛶ Fullscreen</span>';
+            try {
+                const iframe = document.getElementById('gameIframe');
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.dispatchEvent(new Event('resize'));
+                    iframe.contentWindow.postMessage({ type: 'FULLSCREEN_CHANGE', isFullscreen: isFS }, '*');
+                }
+            } catch (e) {}
+            if (isFS) {
+                setTimeout(focusGameIframe, 60);
+                setTimeout(focusGameIframe, 250);
+            }
+        }
+        document.addEventListener('fullscreenchange', updateFullscreenState);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenState);
+        window.addEventListener('message', (e) => {
+            if (!e.data) return;
+            if (e.data.type === 'ENTER_LANDSCAPE_FULLSCREEN') {
+                enterFullscreenAndLandscape();
+            }
+        });
+
+        // Forward gameplay keys from parent page into game iframe (prevents lost controls in Fullscreen!)
+        const GAME_KEY_CODES = new Set([
+            'KeyW', 'KeyA', 'KeyS', 'KeyD',
+            'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+            'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyP'
+        ]);
+        function forwardKeyToGame(eventType, e) {
+            if (!GAME_KEY_CODES.has(e.code)) return;
+            const iframe = document.getElementById('gameIframe');
+            if (!iframe || !iframe.contentWindow) return;
+            // Only forward when focus is on parent document instead of inside the iframe
+            if (document.activeElement !== iframe) {
+                e.preventDefault();
+                iframe.contentWindow.postMessage({
+                    type: 'GOA_KEY',
+                    eventType,
+                    code: e.code,
+                    repeat: e.repeat
+                }, '*');
+                if (eventType === 'keydown') focusGameIframe();
+            }
+        }
+        window.addEventListener('keydown', (e) => forwardKeyToGame('keydown', e), true);
+        window.addEventListener('keyup', (e) => forwardKeyToGame('keyup', e), true);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const iframe = document.getElementById('gameIframe');
+            if (iframe) {
+                iframe.addEventListener('load', () => setTimeout(focusGameIframe, 100));
+            }
+            const container = document.getElementById('playConsoleContainer');
+            if (container) {
+                container.addEventListener('pointerdown', (e) => {
+                    if (e.target && e.target.id === 'fsExitBtn') return;
+                    setTimeout(focusGameIframe, 20);
+                });
+            }
+            const menuToggle = document.getElementById('menu-toggle');
+            const menuClose = document.getElementById('menu-close');
+            const sidebar = document.getElementById('sidebar');
+            const sidebarOverlay = document.getElementById('sidebar-overlay');
+            if (menuToggle && menuClose && sidebar && sidebarOverlay) {
+                const toggleSidebar = () => {
+                    sidebar.classList.toggle('active');
+                    sidebarOverlay.classList.toggle('active');
+                    document.body.classList.toggle('menu-open');
+                };
+                menuToggle.addEventListener('click', toggleSidebar);
+                menuClose.addEventListener('click', toggleSidebar);
+                sidebarOverlay.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
+    <script src="shared/pwa-setup.js"></script>
+</body>
+</html>
