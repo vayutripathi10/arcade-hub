@@ -1,9 +1,9 @@
-const CACHE_NAME = 'arcade-hub-cache-v480';
+const CACHE_NAME = 'arcade-hub-cache-v481';
 const CORE_ASSETS = [
     'index.html',
     'hub-style.css',
     'play-goa-ride.html',
-    'goa-ride-frontend/thumbnail.svg',
+    'goa-ride-frontend/thumbnail.jpg',
     'goa-ride-frontend/index.html',
     'goa-ride-frontend/style.css',
     'goa-ride-frontend/assets/vehicle-royal-enfield.png',

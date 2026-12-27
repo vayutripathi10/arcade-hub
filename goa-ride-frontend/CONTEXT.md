@@ -18,7 +18,7 @@
 ## 2. Tech Stack & Dependencies
 - **Zero Build Step:** Pure HTML5, CSS3, and native ES6+ JavaScript modules (`<script type="module">`) — complies with `DEVELOPMENT_GUIDELINES.md` (no React, Vite, Tailwind, or bundler).
 - **3D Rendering & Post-Processing:** **Three.js `0.170.0`** + `three/addons/` (`EffectComposer`, `RenderPass`, `UnrealBloomPass`, `OutputPass`) loaded via ES `<script type="importmap">` from `https://cdn.jsdelivr.net/npm/three@0.170.0/` (whitelisted in `_headers` CSP).
-- **Textures & Artwork:** Procedural paired PBR (`map` + Sobel-derived `normalMap` + `roughnessMap`) HTML5 `<canvas>` textures (`js/textures.js`) + optimized local transparent PNG character portraits, 3D face textures, and vehicle showcase cutouts (`goa-ride-frontend/assets/`) + vector SVG thumbnail (`thumbnail.svg`) — **zero external CDN image dependencies**.
+- **Textures & Artwork:** Procedural paired PBR (`map` + Sobel-derived `normalMap` + `roughnessMap`) HTML5 `<canvas>` textures (`js/textures.js`) + optimized local transparent PNG character portraits, 3D face textures, and vehicle showcase cutouts (`goa-ride-frontend/assets/`) + custom cover artwork (`thumbnail.jpg`) — **zero external CDN image dependencies**.
 - **Audio:** Pure **Web Audio API** synthesizer (`js/audio.js`) with zero `.mp3`/`.wav` dependencies; default volume `0.35` so background Sonora music remains audible.
 - **Persistence:** Client-only `localStorage` key `goa_ride_state_v1` wrapped in `try...catch`.
 
@@ -35,7 +35,7 @@ arcade-hub/
     ├── CONTEXT.md                  # This handoff document
     ├── index.html                  # Three.js 0.170.0 + three/addons/ importmap, Menu, HUD, Portrait Rotate Prompt, Touch Controls, Pause & Podium
     ├── style.css                   # Responsive glassmorphism HUD, mobile portrait (360px) & landscape (640x360+) layouts (?v=4)
-    ├── thumbnail.svg               # Zero-dependency Goa sunset coastal + Vespa thumbnail for Arcade Hub cards
+    ├── thumbnail.jpg               # Custom Goa Ride cover artwork for Arcade Hub New Release card & OG image
     └── js/
         ├── main.js                 # `GoaRideApp`: state machine (MENU/PLAYING/PAUSED/PODIUM), loop, HUD, quality/fog sync, landscape bridge (?v=4)
         ├── config.js               # `PALETTE`, `VEHICLE_SPECS` (vespa/jeep), `QUALITY_PRESETS` (high/low), `loadState`/`saveState`
