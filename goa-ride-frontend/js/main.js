@@ -1,4 +1,4 @@
-import { loadState, saveState } from './config.js';
+import { loadState, saveState, CHARACTER_ROSTER, MAP_CONFIGS } from './config.js';
 import { GoaTextureFactory } from './textures.js';
 import { GoaEngine } from './engine.js';
 import { GoaWorld } from './world.js';
@@ -42,6 +42,11 @@ class GoaRideApp {
     this._bindUi();
     this._syncUi();
 
+    this.showcase = null;
+    if (new URLSearchParams(window.location.search).get('autorecord') === '1') {
+      setTimeout(() => this._startShowcaseRecording(), 900);
+    }
+
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
   }
@@ -61,6 +66,9 @@ class GoaRideApp {
 
     // Menu buttons
     this.modeButtons = Array.from(document.querySelectorAll('[data-mode]'));
+    this.mapButtons = Array.from(document.querySelectorAll('[data-map]'));
+    this.timeButtons = Array.from(document.querySelectorAll('[data-time]'));
+    this.characterButtons = Array.from(document.querySelectorAll('[data-character]'));
     this.vehicleButtons = Array.from(document.querySelectorAll('[data-vehicle]'));
     this.btnPlay = document.getElementById('btn-play');
     this.btnMenuQuality = document.getElementById('btn-menu-quality');
@@ -70,7 +78,11 @@ class GoaRideApp {
     this.menuWins = document.getElementById('menu-wins');
 
     // HUD
+    this.speedLines = document.getElementById('speed-lines');
+    this.hudAvatar = document.getElementById('hud-avatar');
+    this.hudAvatarFallback = document.getElementById('hud-avatar-fallback');
     this.btnPause = document.getElementById('btn-pause');
+    this.btnTime = document.getElementById('btn-time');
     this.btnHorn = document.getElementById('btn-horn');
     this.btnMute = document.getElementById('btn-mute');
     this.hudSpeed = document.getElementById('hud-speed');
@@ -93,6 +105,9 @@ class GoaRideApp {
     this.btnRaceMenu = document.getElementById('btn-race-menu');
 
     // Pause
+    this.pauseMap = document.getElementById('pause-map');
+    this.pauseTime = document.getElementById('pause-time');
+    this.pauseCharacter = document.getElementById('pause-character');
     this.pauseVehicle = document.getElementById('pause-vehicle');
     this.pauseQuality = document.getElementById('pause-quality');
     this.pauseVolume = document.getElementById('pause-volume');
@@ -103,15 +118,15 @@ class GoaRideApp {
 
   _initSystems() {
     this.textures = new GoaTextureFactory();
-    this.engine = new GoaEngine(this.canvas, this.saved.quality);
-    this.world = new GoaWorld(this.engine.scene, this.textures);
-    this.vehicle = new GoaPlayerVehicle(this.engine.scene, this.textures, this.saved.vehicle);
-    this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
-
-    this.pedestrians = new PedestrianSystem(this.engine.scene, this.world);
-    this.traffic = new GoaTraffic(this.engine.scene, this.world);
-    this.modes = new GoaModeManager(this.engine.scene, this.world);
-    this.minimap = new GoaMiniMap(this.minimapCanvas, this.world.getMapData());
+    this.engine = new GoaEngine(this.canvas, this.saved.quality, this.saved.timeOfDay);
+    this.vehicle = new GoaPlayerVehicle(
+      this.engine.scene,
+      this.textures,
+      this.saved.vehicle,
+      this.saved.character,
+      this.saved.quality === 'high'
+    );
+    this._buildMapSystems(this.saved.mapId);
     this.audio = new GoaAudio(this.saved.volume, this.saved.muted);
 
     this.input = new GoaInput(this.touchControls, {
@@ -132,6 +147,8 @@ class GoaRideApp {
         if (!e.data.locked && window.innerWidth < window.innerHeight && this.rotateTip) {
           this.rotateTip.classList.remove('hidden');
         }
+      } else if (e.data && e.data.type === 'GOA_KEY' && e.data.eventType === 'keydown' && e.data.code === 'KeyT' && !e.data.repeat) {
+        if (this.screen !== 'PAUSED') this.cycleTimeOfDay();
       }
     });
 
@@ -160,10 +177,45 @@ class GoaRideApp {
       });
     });
 
+    this.mapButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.switchMap(btn.dataset.map);
+      });
+    });
+
+    this.timeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.applyTimeOfDay(btn.dataset.time, true);
+      });
+    });
+
+    if (this.btnTime) {
+      this.btnTime.addEventListener('click', () => {
+        this.btnTime.blur();
+        this.cycleTimeOfDay();
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyT' && !e.repeat && this.screen !== 'PAUSED') {
+        this.cycleTimeOfDay();
+      }
+    });
+
+    this.characterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.saved.character = btn.dataset.character;
+        this.vehicle.setCharacter(this.saved.character);
+        saveState(this.saved);
+        this._syncUi();
+      });
+    });
+
     this.vehicleButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.saved.vehicle = btn.dataset.vehicle;
-        this.vehicle.setVehicleType(this.saved.vehicle);
+        this.vehicle.setCharacter(this.saved.character);
+    this.vehicle.setVehicleType(this.saved.vehicle);
         saveState(this.saved);
         this._syncUi();
       });
@@ -178,9 +230,29 @@ class GoaRideApp {
       this.startGame(this.saved.mode, false);
     });
 
+    // Graceful image fallback handlers so missing asset files never break the Garage or HUD UI
+    document.querySelectorAll('.char-cutout, .vehicle-thumb').forEach((img) => {
+      img.addEventListener('error', () => {
+        img.style.display = 'none';
+        const fb = img.parentElement && img.parentElement.querySelector('.img-fallback');
+        if (fb) fb.classList.remove('hidden');
+      });
+    });
+    if (this.hudAvatar) {
+      this.hudAvatar.addEventListener('error', () => {
+        this.hudAvatar.style.display = 'none';
+        if (this.hudAvatarFallback) this.hudAvatarFallback.classList.remove('hidden');
+      });
+    }
+
     this.btnMenuQuality.addEventListener('click', () => {
       this.saved.quality = this.saved.quality === 'high' ? 'low' : 'high';
       this.engine.applyQuality(this.saved.quality);
+      this.vehicle.setShadowQuality(this.saved.quality === 'high');
+      this.traffic.setShadowQuality(this.saved.quality === 'high');
+      if (this.engine.scene.fog && this.engine.scene.fog.density) {
+        this.world.setFogDensity(this.engine.scene.fog.density);
+      }
       saveState(this.saved);
       this._syncUi();
     });
@@ -212,9 +284,29 @@ class GoaRideApp {
     });
     this.btnMainMenu.addEventListener('click', () => this.returnToMenu());
 
+    if (this.pauseMap) {
+      this.pauseMap.addEventListener('change', (e) => {
+        this.switchMap(e.target.value);
+      });
+    }
+
+    if (this.pauseTime) {
+      this.pauseTime.addEventListener('change', (e) => {
+        this.applyTimeOfDay(e.target.value, true);
+      });
+    }
+
+    this.pauseCharacter.addEventListener('change', (e) => {
+      this.saved.character = e.target.value;
+      this.vehicle.setCharacter(this.saved.character);
+      saveState(this.saved);
+      this._syncUi();
+    });
+
     this.pauseVehicle.addEventListener('change', (e) => {
       this.saved.vehicle = e.target.value;
-      this.vehicle.setVehicleType(this.saved.vehicle);
+      this.vehicle.setCharacter(this.saved.character);
+    this.vehicle.setVehicleType(this.saved.vehicle);
       saveState(this.saved);
       this._syncUi();
     });
@@ -222,6 +314,11 @@ class GoaRideApp {
     this.pauseQuality.addEventListener('change', (e) => {
       this.saved.quality = e.target.value;
       this.engine.applyQuality(this.saved.quality);
+      this.vehicle.setShadowQuality(this.saved.quality === 'high');
+      this.traffic.setShadowQuality(this.saved.quality === 'high');
+      if (this.engine.scene.fog && this.engine.scene.fog.density) {
+        this.world.setFogDensity(this.engine.scene.fog.density);
+      }
       saveState(this.saved);
       this._syncUi();
     });
@@ -242,11 +339,28 @@ class GoaRideApp {
 
   _syncUi() {
     this.modeButtons.forEach((b) => b.classList.toggle('active', b.dataset.mode === this.saved.mode));
+    this.mapButtons.forEach((b) => b.classList.toggle('active', b.dataset.map === this.saved.mapId));
+    this.timeButtons.forEach((b) => b.classList.toggle('active', b.dataset.time === this.saved.timeOfDay));
+    this.characterButtons.forEach((b) => b.classList.toggle('active', b.dataset.character === this.saved.character));
     this.vehicleButtons.forEach((b) => b.classList.toggle('active', b.dataset.vehicle === this.saved.vehicle));
+
+    const timeIcons = { day: '☀️', golden: '🌅', night: '🌙' };
+    if (this.btnTime) this.btnTime.textContent = timeIcons[this.saved.timeOfDay] || '🌅';
+    if (this.pauseTime) this.pauseTime.value = this.saved.timeOfDay;
+    if (this.pauseMap) this.pauseMap.value = this.saved.mapId;
+
+    const charSpec = CHARACTER_ROSTER[this.saved.character] || CHARACTER_ROSTER.kabir;
+    if (this.hudAvatar) {
+      this.hudAvatar.style.display = '';
+      if (this.hudAvatarFallback) this.hudAvatarFallback.classList.add('hidden');
+      this.hudAvatar.src = charSpec.avatar || charSpec.portrait;
+      this.hudAvatar.alt = charSpec.name;
+    }
 
     const qLabel = this.saved.quality === 'high' ? 'High' : 'Low';
     this.btnMenuQuality.textContent = `⚙️ Graphics: ${qLabel}`;
     this.pauseQuality.value = this.saved.quality;
+    this.pauseCharacter.value = this.saved.character;
     this.pauseVehicle.value = this.saved.vehicle;
     this.pauseVolume.value = String(Math.round(this.saved.volume * 100));
 
@@ -290,6 +404,64 @@ class GoaRideApp {
     }
   }
 
+  _buildMapSystems(mapId) {
+    const valid = MAP_CONFIGS[mapId] ? mapId : 'coastal';
+    if (this.world) this.world.dispose();
+    if (this.pedestrians) this.pedestrians.dispose();
+    if (this.traffic) this.traffic.dispose();
+    if (this.modes) this.modes.dispose();
+
+    this.world = new GoaWorld(this.engine.scene, this.textures, this.engine.sunDirection, valid);
+    this.pedestrians = new PedestrianSystem(this.engine.scene, this.world, this.textures);
+    this.traffic = new GoaTraffic(this.engine.scene, this.world, this.textures, this.saved.quality === 'high');
+    this.modes = new GoaModeManager(this.engine.scene, this.world);
+    this.minimap = new GoaMiniMap(this.minimapCanvas, this.world.getMapData());
+
+    this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
+    this.applyTimeOfDay(this.saved.timeOfDay, false);
+  }
+
+  switchMap(mapId) {
+    const valid = MAP_CONFIGS[mapId] ? mapId : 'coastal';
+    if (valid === this.saved.mapId && this.world) return;
+    this.saved.mapId = valid;
+    saveState(this.saved);
+    this._buildMapSystems(valid);
+    if (this.screen === 'PLAYING' || this.screen === 'PAUSED') {
+      this.traffic.setVisible(this.saved.mode !== 'race');
+      this.traffic.setAccidentMode(this.saved.mode === 'accident');
+      this.modes.startMode(this.saved.mode, this.vehicle, this.saved.viewpointsFound, this.raceReverse);
+    }
+    this._syncUi();
+    const cfg = MAP_CONFIGS[valid];
+    if (cfg) this.showToast(`${cfg.icon} Loaded ${cfg.name}`);
+  }
+
+  applyTimeOfDay(mode, showNotice = false) {
+    const valid = ['day', 'golden', 'night'].includes(mode) ? mode : 'golden';
+    this.saved.timeOfDay = valid;
+    this.engine.setTimeOfDay(valid);
+    this.world.setTimeOfDay(
+      valid,
+      this.engine.sunDirection,
+      this.engine.scene.fog ? this.engine.scene.fog.color : null,
+      this.engine.scene.fog ? this.engine.scene.fog.density : 0.0023
+    );
+    this.vehicle.setTimeOfDay(valid);
+    saveState(this.saved);
+    this._syncUi();
+    if (showNotice && this.screen === 'PLAYING') {
+      const names = { day: '☀️ Goa Sunny Day', golden: '🌅 Goa Golden Hour', night: '🌙 Goa Coastal Night' };
+      this.showToast(names[valid]);
+    }
+  }
+
+  cycleTimeOfDay() {
+    const order = ['day', 'golden', 'night'];
+    const next = order[(order.indexOf(this.saved.timeOfDay) + 1) % order.length];
+    this.applyTimeOfDay(next, true);
+  }
+
   startGame(mode, reverseRace = false) {
     this.saved.mode = mode;
     this.raceReverse = reverseRace;
@@ -297,10 +469,13 @@ class GoaRideApp {
 
     this.audio.init();
     this.audio.setPaused(false);
+    this.vehicle.setCharacter(this.saved.character);
     this.vehicle.setVehicleType(this.saved.vehicle);
+    this.vehicle.setTimeOfDay(this.saved.timeOfDay);
 
-    // Keep ambient traffic active in Free Roam & Task Mode, clear highway during Race Mode
+    // Keep ambient traffic active in Free Roam, Task Mode & Accident Mode (dense!), clear during Race
     this.traffic.setVisible(mode !== 'race');
+    this.traffic.setAccidentMode(mode === 'accident');
     this.modes.startMode(mode, this.vehicle, this.saved.viewpointsFound, reverseRace);
 
     this.screen = 'PLAYING';
@@ -314,6 +489,7 @@ class GoaRideApp {
 
     if (mode === 'free') this.showToast('🌴 Free Roam · Find 5 Hidden Goa Viewpoints!');
     else if (mode === 'task') this.showToast('📦 Follow the Floating Arrow to Pick Up!');
+    else if (mode === 'accident') this.showToast('💥 Accident Mode · Smash Traffic — Other Drivers Collapse!');
     else this.showToast('🏁 Goa Coastal Circuit · Get Ready!');
   }
 
@@ -348,6 +524,10 @@ class GoaRideApp {
     this.raceCountdown.classList.add('hidden');
     this.input.setPlaying(false);
     this.audio.setPaused(true);
+    if (this.speedLines) {
+      this.speedLines.style.opacity = '0';
+      this.speedLines.classList.remove('active');
+    }
     this.vehicle.updateWaypointArrow(null, 0, 0);
     this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
     this.traffic.setVisible(true);
@@ -362,7 +542,7 @@ class GoaRideApp {
   }
 
   triggerHorn() {
-    this.audio.playHorn(this.saved.vehicle === 'jeep');
+    this.audio.playHorn(this.saved.vehicle);
   }
 
   showToast(msg) {
@@ -444,6 +624,19 @@ class GoaRideApp {
     this.hudNitroFill.style.width = `${Math.round(this.vehicle.nitro)}%`;
     this.hudZone.textContent = this.vehicle.currentZone;
 
+    // Subtle NFS radial speed-lines along viewport edges during Nitro or >85% top speed
+    if (this.speedLines) {
+      const ratio = this.vehicle.getSpeedRatio();
+      let intensity = 0;
+      if (this.vehicle.isBoosting) {
+        intensity = 0.72;
+      } else if (ratio > 0.85) {
+        intensity = Math.min(0.48, ((ratio - 0.85) / 0.2) * 0.48);
+      }
+      this.speedLines.style.opacity = intensity.toFixed(2);
+      this.speedLines.classList.toggle('active', intensity > 0.05);
+    }
+
     if (this.modes.mode === 'free') {
       this.hudModeTag.textContent = 'FREE ROAM';
       this.hudModeTag.className = 'mode-tag';
@@ -463,6 +656,10 @@ class GoaRideApp {
         this.hudModeTag.className = 'mode-tag gold';
         this.hudObjective.textContent = 'Next Goa delivery incoming...';
       }
+    } else if (this.modes.mode === 'accident') {
+      this.hudModeTag.textContent = this.modes.accidentCombo > 1 ? `💥 COMBO x${this.modes.accidentCombo}` : '💥 ACCIDENT';
+      this.hudModeTag.className = 'mode-tag gold';
+      this.hudObjective.textContent = `Crashes: ${this.modes.accidentCount} • Earned: +${this.modes.accidentCoins} 🪙 • Smash traffic!`;
     } else if (this.modes.mode === 'race') {
       const pos = this.modes.getPlayerRacePosition(this.vehicle);
       const cpTarget = this.modes.getActiveWaypoint();
@@ -491,7 +688,7 @@ class GoaRideApp {
     this.world.update(this.elapsed);
 
     if (this.screen === 'PLAYING') {
-      const inputState = this.input.getState();
+      const inputState = this.showcase ? this._computeShowcaseInput(dt) : this.input.getState();
       const raceLocked = this.modes.mode === 'race' && this.modes.raceState === 'COUNTDOWN';
       this.vehicle.update(dt, inputState, this.world, this.elapsed, raceLocked);
 
@@ -504,15 +701,33 @@ class GoaRideApp {
         }
       }
 
-      // Update Goan taxis, tourist buses & rental scooters
+      // Update Goan taxis, tourist buses & rental scooters (with Accident Mode collapse physics!)
       const trafficHit = this.traffic.update(
         dt,
         this.vehicle.position,
         this.vehicle.spec.radius,
-        () => this.audio.playTrafficHorn()
+        () => this.audio.playTrafficHorn(),
+        this.vehicle.speed
       );
       if (trafficHit) {
-        if (this.vehicle.applyMinorPenalty(trafficHit.normalX, trafficHit.normalZ, 0.68)) {
+        if (trafficHit.crashed) {
+          this.audio.playCrash(!trafficHit.isScooter);
+          // Player stays upright & armored — light shake & slight momentum bump while OTHER driver collapses!
+          this.vehicle.applyMinorPenalty(trafficHit.normalX, trafficHit.normalZ, this.modes.mode === 'accident' ? 0.86 : 0.72);
+          if (this.modes.mode === 'accident') {
+            const res = this.modes.registerAccidentCrash(trafficHit.reward);
+            this.saved.coins += res.coins;
+            this.saved.takedowns = (this.saved.takedowns || 0) + 1;
+            saveState(this.saved);
+            this._syncUi();
+            this.showToast(`💥 ${trafficHit.vehicleName} Crashed! x${res.combo} (+${res.coins} 🪙)`);
+          } else {
+            this.saved.coins += 20;
+            saveState(this.saved);
+            this._syncUi();
+            this.showToast(`💥 ${trafficHit.vehicleName} Collapsed! +20 🪙`);
+          }
+        } else if (this.vehicle.applyMinorPenalty(trafficHit.normalX, trafficHit.normalZ, 0.68)) {
           this.audio.playWarningBeep();
           this.showToast(`🚕 Careful around ${trafficHit.vehicleName}!`);
         }
@@ -551,6 +766,215 @@ class GoaRideApp {
 
     this.engine.updateAtmosphere(this.vehicle.position, this.elapsed);
     this.engine.render();
+
+    if (this.showcase && this.showcase.active) {
+      this._stepShowcaseRecording(dt);
+    }
+  }
+
+  _startShowcaseRecording() {
+    if (this.showcase || typeof MediaRecorder === 'undefined') return;
+    const recCanvas = document.createElement('canvas');
+    recCanvas.width = 1280;
+    recCanvas.height = 720;
+    const ctx = recCanvas.getContext('2d');
+
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    const stream = recCanvas.captureStream(30);
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4500000 });
+    const chunks = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'goa-ride-v9-showcase.webm';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      document.body.dataset.recordingStatus = 'done';
+      this.showToast(`🎬 Showcase Clip Saved (${Math.round(blob.size / 1024)} KB)`);
+    };
+
+    // Preload avatar images for crisp HUD compositing
+    const avatarImgs = {};
+    for (const id of Object.keys(CHARACTER_ROSTER)) {
+      const im = new Image();
+      im.src = CHARACTER_ROSTER[id].avatar;
+      avatarImgs[id] = im;
+    }
+
+    // Start in Showroom 1: Royal Enfield 350 + Ananya
+    this.saved.vehicle = 'enfield';
+    this.saved.character = 'ananya';
+    this.vehicle.setCharacter('ananya');
+    this.vehicle.setVehicleType('enfield');
+    this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
+    this.menuOverlay.classList.add('hidden');
+    this._syncUi();
+
+    document.body.dataset.recordingStatus = 'recording';
+    recorder.start(250);
+    this.showcase = {
+      active: true,
+      t: 0,
+      stage: 0,
+      duration: 15.0,
+      recCanvas,
+      ctx,
+      recorder,
+      avatarImgs,
+      caption: 'ROYAL ENFIELD CLASSIC 350 · ANANYA',
+      subcaption: 'Goa Ride V7 · Golden Hour & Tilting Helmet'
+    };
+  }
+
+  _computeShowcaseInput() {
+    // Smooth coastal-loop lane-following autopilot
+    const loop = this.world.roads[0];
+    const near = this.world.sampleRoadXY(this.vehicle.position.x, this.vehicle.position.z);
+    const lookT = ((near.t || 0) + 0.025) % 1;
+    const ahead = loop.curve.getPointAt(lookT);
+    const desiredYaw = Math.atan2(ahead.x - this.vehicle.position.x, ahead.z - this.vehicle.position.z);
+    let diff = desiredYaw - this.vehicle.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const steer = Math.max(-1, Math.min(1, -diff * 2.2));
+    const nitro = (this.showcase.t > 7.2 && this.showcase.t < 9.8) || (this.showcase.t > 11.4 && this.showcase.t < 14.5);
+    return { throttle: 1, brake: 0, steer, nitro };
+  }
+
+  _stepShowcaseRecording(dt) {
+    const sc = this.showcase;
+    sc.t += dt;
+
+    // Choreographed 4-scene showcase transitions
+    if (sc.stage === 0 && sc.t >= 2.8) {
+      sc.stage = 1;
+      this.saved.vehicle = 'gt911';
+      this.saved.character = 'kabir';
+      this.vehicle.setCharacter('kabir');
+      this.vehicle.setVehicleType('gt911');
+      sc.caption = 'MIDNIGHT 911 GT · KABIR';
+      sc.subcaption = '4-Point LED Matrix · Yellow Brake Calipers & Clearcoat';
+      this._syncUi();
+    } else if (sc.stage === 1 && sc.t >= 5.6) {
+      sc.stage = 2;
+      this.saved.vehicle = 'enfield';
+      this.saved.character = 'ananya';
+      this.startGame('free', false);
+      this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
+      sc.caption = 'ROYAL ENFIELD 350 · LIVE COASTAL RIDE';
+      sc.subcaption = 'Baga Beach Road · PBR Wet Asphalt, Surf Foam & Signals';
+    } else if (sc.stage === 2 && sc.t >= 10.3) {
+      sc.stage = 3;
+      this.saved.vehicle = 'gt911';
+      this.saved.character = 'kabir';
+      this.vehicle.setCharacter('kabir');
+      this.vehicle.setVehicleType('gt911');
+      this.vehicle.addNitro(100);
+      sc.caption = 'MIDNIGHT 911 GT · NITRO COASTAL SPRINT';
+      sc.subcaption = 'Golden Hour Bloom · Dynamic FOV & Twin Nitro Plumes';
+      this._syncUi();
+    }
+
+    // Composite WebGL frame + radial Nitro speed-lines + sleek HUD onto 1280x720 recording canvas
+    const { ctx, recCanvas } = sc;
+    ctx.drawImage(this.canvas, 0, 0, recCanvas.width, recCanvas.height);
+
+    if (this.screen === 'PLAYING' && (this.vehicle.isBoosting || this.vehicle.getSpeedRatio() > 0.85)) {
+      ctx.save();
+      ctx.translate(recCanvas.width * 0.5, recCanvas.height * 0.5);
+      const count = 34;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + sc.t * 1.4;
+        const rIn = 340 + ((i * 37) % 110);
+        const rOut = 760;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 224, 152, 0.28)' : 'rgba(56, 249, 255, 0.25)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+        ctx.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Top-left active rider avatar + live telemetry bar
+    const charSpec = CHARACTER_ROSTER[this.saved.character] || CHARACTER_ROSTER.kabir;
+    const av = sc.avatarImgs[charSpec.id];
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 13, 28, 0.78)';
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.52)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(22, 18, 360, 62, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    if (av && av.complete && av.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(54, 49, 22, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(av, 32, 27, 44, 44);
+      ctx.restore();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(54, 49, 22, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '900 13px Outfit, sans-serif';
+    ctx.fillText(`GOA RIDE V9 · ${charSpec.name.toUpperCase()}`, 88, 39);
+    ctx.fillStyle = '#fffaf2';
+    ctx.font = '800 18px Outfit, sans-serif';
+    const spdStr = this.screen === 'PLAYING' ? `${this.vehicle.getSpeedKmh()} km/h · ${this.vehicle.currentZone}` : '3D Garage Showcase · Golden Hour';
+    ctx.fillText(spdStr, 88, 63);
+
+    // Top-right circular minimap when driving
+    if (this.screen === 'PLAYING' && this.minimapCanvas) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(1214, 72, 48, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(this.minimapCanvas, 1166, 24, 96, 96);
+      ctx.restore();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(1214, 72, 48, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Bottom-left cinematic caption card
+    ctx.fillStyle = 'rgba(18, 13, 28, 0.8)';
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.48)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(22, 636, 460, 62, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '900 16px Outfit, sans-serif';
+    ctx.fillText(sc.caption, 38, 662);
+    ctx.fillStyle = '#ebd3bc';
+    ctx.font = '600 13px sans-serif';
+    ctx.fillText(sc.subcaption, 38, 684);
+    ctx.restore();
+
+    if (sc.t >= sc.duration) {
+      sc.active = false;
+      sc.recorder.stop();
+    }
   }
 }
 

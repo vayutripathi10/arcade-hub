@@ -16,7 +16,13 @@ export class GoaModeManager {
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    this.mode = 'free'; // 'free' | 'task' | 'race'
+    this.mode = 'free'; // 'free' | 'task' | 'race' | 'accident'
+
+    // Accident Mode state (takedowns + combo streak!)
+    this.accidentCount = 0;
+    this.accidentCombo = 0;
+    this.accidentComboTimer = 0;
+    this.accidentCoins = 0;
 
     // Free Roam hidden scenic viewpoints
     this.viewpoints = [];
@@ -330,6 +336,15 @@ export class GoaModeManager {
       return;
     }
 
+    if (mode === 'accident') {
+      this.accidentCount = 0;
+      this.accidentCombo = 0;
+      this.accidentComboTimer = 0;
+      this.accidentCoins = 0;
+      vehicle.resetTo(this.world.getSpawnTransform(0.015));
+      return;
+    }
+
     if (mode === 'task') {
       this.taskIdx = 0;
       vehicle.resetTo(this.world.getSpawnTransform(0.015));
@@ -473,8 +488,25 @@ export class GoaModeManager {
     return this.rivals.map((r) => ({ x: r.position.x, z: r.position.z, color: `#${r.color.toString(16).padStart(6, '0')}` }));
   }
 
+  registerAccidentCrash(baseReward = 35) {
+    this.accidentCount += 1;
+    this.accidentCombo = this.accidentComboTimer > 0 ? this.accidentCombo + 1 : 1;
+    this.accidentComboTimer = 6.5;
+    const total = Math.round(baseReward * (1 + (this.accidentCombo - 1) * 0.25));
+    this.accidentCoins += total;
+    return { count: this.accidentCount, combo: this.accidentCombo, coins: total };
+  }
+
   update(dt, elapsed, vehicle, discoveredViewpoints) {
     const events = [];
+
+    if (this.mode === 'accident') {
+      if (this.accidentComboTimer > 0) {
+        this.accidentComboTimer = Math.max(0, this.accidentComboTimer - dt);
+        if (this.accidentComboTimer <= 0) this.accidentCombo = 0;
+      }
+      return events;
+    }
 
     if (this.mode === 'free') {
       const foundSet = new Set(discoveredViewpoints);
@@ -632,5 +664,9 @@ export class GoaModeManager {
     }
 
     return events;
+  }
+
+  dispose() {
+    if (this.group && this.scene) this.scene.remove(this.group);
   }
 }

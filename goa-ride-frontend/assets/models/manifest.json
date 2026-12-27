@@ -1,0 +1,6 @@
+{
+  "note": "Drop optional 360-degree .glb models in this folder and list them under vehicles/traffic/pedestrians to automatically swap over the sculpted procedural fallbacks with zero 404 console noise.",
+  "vehicles": {},
+  "traffic": {},
+  "pedestrians": []
+}

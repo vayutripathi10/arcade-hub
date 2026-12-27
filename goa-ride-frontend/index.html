@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="description" content="Goa Ride — Cruise, race, and deliver across sunny coastal Goa on a classic Vespa scooter or open-top beach jeep!" />
+  <meta name="description" content="Goa Ride — Cruise, race, deliver, or smash through traffic across Day, Golden Hour, and Night coastal Goa!" />
   <title>Goa Ride | Arcade Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Outfit:wght@500;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
@@ -21,7 +22,10 @@
   <div id="app">
     <canvas id="game-canvas" aria-label="Goa Ride 3D Viewport"></canvas>
 
-    <!-- Mobile Portrait Orientation Prompt (asks to enable Screen Rotation & launch Landscape Fullscreen) -->
+    <!-- NFS Radial Speed-Lines Edge Vignette (activates at >85% max speed or during Nitro Boost) -->
+    <div id="speed-lines" class="speed-lines" aria-hidden="true"></div>
+
+    <!-- Mobile Portrait Orientation Prompt -->
     <div id="rotate-prompt" class="rotate-prompt" role="dialog" aria-label="Landscape Rotation Prompt">
       <div class="rotate-card">
         <div class="rotate-icon" aria-hidden="true">📱↻</div>
@@ -40,9 +44,9 @@
     <!-- Main Menu Overlay -->
     <section id="menu-overlay" class="overlay active" aria-label="Goa Ride Main Menu">
       <div class="menu-card">
-        <div class="menu-badge">NEW RELEASE · SUNNY COASTAL GOA</div>
+        <div class="menu-badge">NEW RELEASE · COASTAL GOA</div>
         <h1 class="game-title"><span class="title-accent">GOA</span> RIDE</h1>
-        <p class="menu-sub">Cruise Baga &amp; Fontainhas, deliver beach shack orders, or race rivals along sunny coastal Goa.</p>
+        <p class="menu-sub">Cruise Baga &amp; Fontainhas, deliver shack orders, race rivals, or unleash coastal takedowns across Day, Sunset &amp; Night.</p>
 
         <div class="section-label">SELECT GAME MODE</div>
         <div class="mode-grid" role="radiogroup" aria-label="Game Modes">
@@ -59,19 +63,109 @@
           <button type="button" class="choice-btn" data-mode="race">
             <span class="choice-icon">🏁</span>
             <span class="choice-name">Race Mode</span>
-            <span class="choice-desc">2-Lap vs 4 rivals</span>
+            <span class="choice-desc">2-Lap vs rivals</span>
+          </button>
+          <button type="button" class="choice-btn" data-mode="accident">
+            <span class="choice-icon">💥</span>
+            <span class="choice-name">Accident</span>
+            <span class="choice-desc">Crash &amp; combos</span>
+          </button>
+        </div>
+
+        <div class="section-label">SELECT MAP &amp; TIME</div>
+        <div class="map-grid" role="radiogroup" aria-label="Map Selection">
+          <button type="button" class="map-btn active" data-map="coastal">
+            <svg class="map-svg" viewBox="0 0 44 36" aria-hidden="true">
+              <ellipse cx="22" cy="18" rx="16" ry="13" fill="none" stroke="currentColor" stroke-width="2.6" />
+              <line x1="6" y1="18" x2="38" y2="18" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+              <line x1="22" y1="5" x2="22" y2="31" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+            </svg>
+            <div class="map-meta">
+              <span class="choice-name">🏖️ Baga Coast</span>
+              <span class="choice-desc">Classic beach ring</span>
+            </div>
+          </button>
+          <button type="button" class="map-btn" data-map="ghats">
+            <svg class="map-svg" viewBox="0 0 44 36" aria-hidden="true">
+              <path d="M6 8 L6 28 L16 32 L19 22 L28 24 L38 30 L39 18 L29 15 L37 6 L25 4 L17 12 L10 5 Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" />
+              <line x1="6" y1="18" x2="29" y2="16" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+            </svg>
+            <div class="map-meta">
+              <span class="choice-name">⛰️ Ghats Hairpins</span>
+              <span class="choice-desc">S-bends &amp; switchbacks</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="time-grid" role="radiogroup" aria-label="Time of Day">
+          <button type="button" class="time-btn" data-time="day">☀️ Day</button>
+          <button type="button" class="time-btn active" data-time="golden">🌅 Golden</button>
+          <button type="button" class="time-btn" data-time="night">🌙 Night</button>
+        </div>
+
+        <div class="section-label">SELECT RIDER</div>
+        <div class="character-grid" role="radiogroup" aria-label="Character Selection">
+          <button type="button" class="char-btn active" data-character="kabir">
+            <div class="char-portrait-frame">
+              <img class="char-cutout" src="assets/char-kabir.png" alt="Kabir" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🧑🏽</span>
+            </div>
+            <span class="char-name">Kabir</span>
+          </button>
+          <button type="button" class="char-btn" data-character="ananya">
+            <div class="char-portrait-frame">
+              <img class="char-cutout" src="assets/char-ananya.png" alt="Ananya" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">👩🏻</span>
+            </div>
+            <span class="char-name">Ananya</span>
+          </button>
+          <button type="button" class="char-btn" data-character="maya">
+            <div class="char-portrait-frame">
+              <img class="char-cutout" src="assets/char-maya.png" alt="Maya" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🏃🏻‍♀️</span>
+            </div>
+            <span class="char-name">Maya</span>
+          </button>
+          <button type="button" class="char-btn" data-character="rohan">
+            <div class="char-portrait-frame">
+              <img class="char-cutout" src="assets/char-rohan.png" alt="Rohan" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🧑🏻</span>
+            </div>
+            <span class="char-name">Rohan</span>
           </button>
         </div>
 
         <div class="section-label">SELECT VEHICLE</div>
         <div class="vehicle-grid" role="radiogroup" aria-label="Vehicle Selection">
-          <button type="button" class="choice-btn active" data-vehicle="vespa">
-            <span class="choice-icon">🛵</span>
-            <span class="choice-name">Classic Vespa</span>
-            <span class="choice-desc">Agile Goan scooter</span>
+          <button type="button" class="choice-btn vehicle-card active" data-vehicle="enfield">
+            <div class="vehicle-thumb-wrap">
+              <img class="vehicle-thumb" src="assets/vehicle-royal-enfield.png" alt="Royal Enfield Classic 350" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🏍️</span>
+            </div>
+            <span class="choice-name">Royal Enfield 350</span>
+            <span class="choice-desc">British racing green</span>
           </button>
-          <button type="button" class="choice-btn" data-vehicle="jeep">
-            <span class="choice-icon">🚙</span>
+          <button type="button" class="choice-btn vehicle-card" data-vehicle="gt911">
+            <div class="vehicle-thumb-wrap">
+              <img class="vehicle-thumb" src="assets/vehicle-midnight-911.png" alt="Midnight 911 GT" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🏎️</span>
+            </div>
+            <span class="choice-name">Midnight 911 GT</span>
+            <span class="choice-desc">Top-speed coastal GT</span>
+          </button>
+          <button type="button" class="choice-btn vehicle-card" data-vehicle="vespa">
+            <div class="vehicle-thumb-wrap">
+              <img class="vehicle-thumb" src="assets/vehicle-vespa.png" alt="Classic Vespa" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🛵</span>
+            </div>
+            <span class="choice-name">Classic Vespa</span>
+            <span class="choice-desc">Pastel Goan scooter</span>
+          </button>
+          <button type="button" class="choice-btn vehicle-card" data-vehicle="jeep">
+            <div class="vehicle-thumb-wrap">
+              <img class="vehicle-thumb" src="assets/vehicle-beach-jeep.png" alt="Open-Top Beach Jeep" loading="eager" />
+              <span class="img-fallback hidden" aria-hidden="true">🚙</span>
+            </div>
             <span class="choice-name">Beach Jeep</span>
             <span class="choice-desc">Open-top &amp; sand grip</span>
           </button>
@@ -97,18 +191,23 @@
           <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> Drive</span>
           <span><kbd>Space</kbd> Brake</span>
           <span><kbd>Shift</kbd> Nitro</span>
+          <span><kbd>T</kbd> Day/Sunset/Night</span>
           <span><kbd>H</kbd> Horn</span>
         </div>
       </div>
     </section>
 
-    <!-- Compact Top HUD (Unobstructed Center View for Desktop & Mobile Landscape) -->
+    <!-- Compact Top HUD -->
     <header id="hud" class="hud hidden" aria-label="Game HUD">
       <div class="hud-top">
-        <!-- Top-Left: Pause, Horn, Mute & Compact Speedometer + Nitro -->
         <div class="hud-left">
+          <div class="hud-avatar-wrap" title="Active Rider">
+            <img id="hud-avatar" class="hud-avatar" src="assets/avatar-kabir.png" alt="Rider" />
+            <span id="hud-avatar-fallback" class="img-fallback hidden" aria-hidden="true">🧑</span>
+          </div>
           <div class="hud-btn-group">
             <button id="btn-pause" class="hud-btn" type="button" title="Pause (P / Esc)" aria-label="Pause">⏸</button>
+            <button id="btn-time" class="hud-btn" type="button" title="Cycle Day / Golden / Night (T)" aria-label="Cycle Time of Day">🌅</button>
             <button id="btn-horn" class="hud-btn" type="button" title="Horn (H)" aria-label="Horn">📯</button>
             <button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
           </div>
@@ -124,7 +223,6 @@
           </div>
         </div>
 
-        <!-- Top-Center: Compact Mode Objective / Timer / Distance / Race Position Bar -->
         <div class="hud-pill objective-bar" aria-live="polite">
           <div class="obj-top">
             <span id="hud-mode-tag" class="mode-tag">FREE ROAM</span>
@@ -134,27 +232,42 @@
           <div id="hud-objective" class="obj-detail">Explore Goa &amp; find 5 hidden coastal viewpoints (0/5)</div>
         </div>
 
-        <!-- Top-Right: Rotating Mini-Map Radar -->
         <div class="minimap-wrap" aria-label="Mini-Map Radar">
           <canvas id="minimap-canvas" width="112" height="112"></canvas>
         </div>
       </div>
 
-      <!-- Center Countdown & Toast -->
       <div id="race-countdown" class="race-countdown hidden" aria-live="assertive">3</div>
       <div id="hud-toast" class="hud-toast" role="status" aria-live="polite"></div>
     </header>
 
-    <!-- Mobile-Only Ergonomic Touch Controls (Strictly hidden on Desktop) -->
+    <!-- Mobile-Only LARGE Multi-Touch Ergonomic Control Zones (Supports Thumb-Sliding!) -->
     <div id="touch-controls" class="touch-controls hidden" aria-label="Mobile Touch Controls">
-      <div class="touch-left">
-        <button id="touch-left" class="touch-btn touch-steer" type="button" aria-label="Steer Left">◀</button>
-        <button id="touch-right" class="touch-btn touch-steer" type="button" aria-label="Steer Right">▶</button>
+      <div class="touch-left" aria-label="Steering Pad">
+        <button id="touch-left" class="touch-btn touch-steer" type="button" aria-label="Steer Left">
+          <span class="t-arrow">◀</span>
+          <span class="t-lbl">LEFT</span>
+        </button>
+        <button id="touch-right" class="touch-btn touch-steer" type="button" aria-label="Steer Right">
+          <span class="t-arrow">▶</span>
+          <span class="t-lbl">RIGHT</span>
+        </button>
       </div>
-      <div class="touch-right">
-        <button id="touch-nitro" class="touch-btn touch-nitro" type="button" aria-label="Nitro Boost">⚡</button>
-        <button id="touch-brake" class="touch-btn touch-brake" type="button" aria-label="Brake or Reverse">▼</button>
-        <button id="touch-gas" class="touch-btn touch-gas" type="button" aria-label="Accelerate">▲</button>
+      <div class="touch-right" aria-label="Throttle, Brake and Nitro Pad">
+        <button id="touch-nitro" class="touch-btn touch-nitro" type="button" aria-label="Nitro Boost">
+          <span class="t-arrow">⚡</span>
+          <span class="t-lbl">NITRO</span>
+        </button>
+        <div class="touch-pedals-row">
+          <button id="touch-brake" class="touch-btn touch-brake" type="button" aria-label="Brake or Reverse">
+            <span class="t-arrow">▼</span>
+            <span class="t-lbl">BRAKE</span>
+          </button>
+          <button id="touch-gas" class="touch-btn touch-gas" type="button" aria-label="Accelerate">
+            <span class="t-arrow">▲</span>
+            <span class="t-lbl">GAS</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -184,8 +297,34 @@
 
         <div class="pause-rows">
           <div class="setting-row">
+            <label for="pause-map">Goa Map</label>
+            <select id="pause-map">
+              <option value="coastal">🏖️ Baga Coastal Loop</option>
+              <option value="ghats">⛰️ Ghats Hairpin S-Circuit</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label for="pause-time">Time of Day</label>
+            <select id="pause-time">
+              <option value="day">☀️ Day (Tropical Sun)</option>
+              <option value="golden">🌅 Golden Hour Sunset</option>
+              <option value="night">🌙 Night (Neon Coast)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label for="pause-character">Rider</label>
+            <select id="pause-character">
+              <option value="kabir">Kabir (Streetwear GT)</option>
+              <option value="ananya">Ananya (Modern Casual)</option>
+              <option value="maya">Maya (Sporty Athleisure)</option>
+              <option value="rohan">Rohan (Modern Casual)</option>
+            </select>
+          </div>
+          <div class="setting-row">
             <label for="pause-vehicle">Vehicle</label>
             <select id="pause-vehicle">
+              <option value="enfield">🏍️ Royal Enfield 350</option>
+              <option value="gt911">🏎️ Midnight 911 GT</option>
               <option value="vespa">🛵 Classic Vespa</option>
               <option value="jeep">🚙 Beach Jeep</option>
             </select>
@@ -193,7 +332,7 @@
           <div class="setting-row">
             <label for="pause-quality">Graphics Quality</label>
             <select id="pause-quality">
-              <option value="high">High (Shadows)</option>
+              <option value="high">High (Bloom &amp; Shadows)</option>
               <option value="low">Low (60 FPS Mobile)</option>
             </select>
           </div>
@@ -212,6 +351,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/main.js?v=3"></script>
+  <script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>

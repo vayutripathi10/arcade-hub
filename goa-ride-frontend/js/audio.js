@@ -111,16 +111,43 @@ export class GoaAudio {
   update(dt, speedNorm, throttle, isBoosting, vehicleType, elapsed) {
     if (!this.initialized || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    const s = Math.max(0, Math.min(1.3, speedNorm));
-    const isJeep = vehicleType === 'jeep';
-    const base = isJeep ? 38 : 54;
-    const span = isJeep ? 72 : 112;
-    const freq = base + s * span + throttle * 14 + (isBoosting ? 26 : 0);
+    const s = Math.max(0, Math.min(1.35, speedNorm));
 
-    this.engOsc1.frequency.setTargetAtTime(freq, now, 0.06);
-    this.engOsc2.frequency.setTargetAtTime(freq * (isJeep ? 1.5 : 1.98), now, 0.06);
-    this.engFilter.frequency.setTargetAtTime(220 + s * 640 + (isBoosting ? 320 : 0), now, 0.07);
-    this.engGain.gain.setTargetAtTime(0.1 + throttle * 0.07 + s * 0.06 + (isBoosting ? 0.04 : 0), now, 0.08);
+    let base = 54;
+    let span = 112;
+    let harmonic = 1.98;
+    let filterBase = 220;
+    let filterSpan = 640;
+
+    if (vehicleType === 'enfield') {
+      // Iconic deep single-cylinder Royal Enfield thump ("dug-dug-dug")
+      const thump = Math.sin(elapsed * (26 + s * 42)) * 4.5;
+      base = 31 + thump;
+      span = 58;
+      harmonic = 2.02;
+      filterBase = 185;
+      filterSpan = 480;
+    } else if (vehicleType === 'gt911') {
+      // Aggressive high-revving flat-6 GT coupe growl
+      base = 58;
+      span = 158;
+      harmonic = 1.5;
+      filterBase = 300;
+      filterSpan = 960;
+    } else if (vehicleType === 'jeep') {
+      base = 38;
+      span = 72;
+      harmonic = 1.5;
+      filterBase = 210;
+      filterSpan = 560;
+    }
+
+    const freq = base + s * span + throttle * 15 + (isBoosting ? 32 : 0);
+
+    this.engOsc1.frequency.setTargetAtTime(Math.max(24, freq), now, 0.06);
+    this.engOsc2.frequency.setTargetAtTime(Math.max(36, freq * harmonic), now, 0.06);
+    this.engFilter.frequency.setTargetAtTime(filterBase + s * filterSpan + (isBoosting ? 380 : 0), now, 0.07);
+    this.engGain.gain.setTargetAtTime(0.1 + throttle * 0.07 + s * 0.06 + (isBoosting ? 0.045 : 0), now, 0.08);
 
     const swell = 0.11 + (Math.sin(elapsed * 0.55) * 0.5 + 0.5) * 0.07;
     this.surfGain.gain.setTargetAtTime(swell + s * 0.05, now, 0.14);
@@ -152,7 +179,7 @@ export class GoaAudio {
     osc.stop(now + 0.18);
   }
 
-  playHorn(isJeep = false) {
+  playHorn(vehicleType = 'vespa') {
     this.init();
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
@@ -163,7 +190,14 @@ export class GoaAudio {
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     g.connect(this.master);
 
-    const tones = isJeep ? [340, 425] : [530, 668];
+    const tones =
+      vehicleType === 'gt911'
+        ? [420, 525]
+        : vehicleType === 'jeep' || vehicleType === true
+          ? [340, 425]
+          : vehicleType === 'enfield'
+            ? [390, 490]
+            : [530, 668];
     for (const f of tones) {
       const osc = this.ctx.createOscillator();
       osc.type = 'triangle';
@@ -216,6 +250,50 @@ export class GoaAudio {
 
   playNitro() {
     this.playChime([587, 880, 1174], 0.2);
+  }
+
+  /**
+   * Synthesized arcade crash / metallic impact + tire screech SFX for Accident Mode!
+   */
+  playCrash(heavy = false) {
+    this.init();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    // Low bass impact thud
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 120 : 160, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+    g.gain.setValueAtTime(0.42, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.34);
+
+    // Metallic crunch white-noise burst
+    const sr = this.ctx.sampleRate;
+    const dur = heavy ? 0.38 : 0.26;
+    const buf = this.ctx.createBuffer(1, Math.floor(sr * dur), sr);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.09));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = heavy ? 680 : 1150;
+    bp.Q.value = 1.2;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.35, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.master);
+    noise.start(now);
   }
 
   playCoinFanfare() {
