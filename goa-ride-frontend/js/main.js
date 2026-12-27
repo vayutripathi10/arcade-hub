@@ -1,4 +1,4 @@
-import { loadState, saveState, CHARACTER_ROSTER, MAP_CONFIGS } from './config.js';
+import { loadState, saveState, CHARACTER_ROSTER, MAP_CONFIGS, CAMERA_MODES } from './config.js';
 import { GoaTextureFactory } from './textures.js';
 import { GoaEngine } from './engine.js';
 import { GoaWorld } from './world.js';
@@ -36,6 +36,8 @@ class GoaRideApp {
     this.toastTimer = null;
     this.countdownHideTimer = null;
     this.raceReverse = false;
+    this._minimapAccum = 0;
+    this._hudCache = { speed: '', nitro: '', zone: '', tag: '', obj: '', speedLines: '' };
 
     this._cacheDom();
     this._initSystems();
@@ -82,6 +84,7 @@ class GoaRideApp {
     this.hudAvatar = document.getElementById('hud-avatar');
     this.hudAvatarFallback = document.getElementById('hud-avatar-fallback');
     this.btnPause = document.getElementById('btn-pause');
+    this.btnCamera = document.getElementById('btn-camera');
     this.btnTime = document.getElementById('btn-time');
     this.btnHorn = document.getElementById('btn-horn');
     this.btnMute = document.getElementById('btn-mute');
@@ -106,6 +109,7 @@ class GoaRideApp {
 
     // Pause
     this.pauseMap = document.getElementById('pause-map');
+    this.pauseCamera = document.getElementById('pause-camera');
     this.pauseTime = document.getElementById('pause-time');
     this.pauseCharacter = document.getElementById('pause-character');
     this.pauseVehicle = document.getElementById('pause-vehicle');
@@ -131,7 +135,8 @@ class GoaRideApp {
 
     this.input = new GoaInput(this.touchControls, {
       onPauseToggle: () => this.togglePause(),
-      onHorn: () => this.triggerHorn()
+      onHorn: () => this.triggerHorn(),
+      onCameraCycle: () => this.cycleCameraMode()
     });
 
     window.addEventListener('resize', () => {
@@ -149,6 +154,8 @@ class GoaRideApp {
         }
       } else if (e.data && e.data.type === 'GOA_KEY' && e.data.eventType === 'keydown' && e.data.code === 'KeyT' && !e.data.repeat) {
         if (this.screen !== 'PAUSED') this.cycleTimeOfDay();
+      } else if (e.data && e.data.type === 'GOA_KEY' && e.data.eventType === 'keydown' && e.data.code === 'KeyC' && !e.data.repeat) {
+        if (this.screen === 'PLAYING') this.cycleCameraMode();
       }
     });
 
@@ -188,6 +195,13 @@ class GoaRideApp {
         this.applyTimeOfDay(btn.dataset.time, true);
       });
     });
+
+    if (this.btnCamera) {
+      this.btnCamera.addEventListener('click', () => {
+        this.btnCamera.blur();
+        this.cycleCameraMode();
+      });
+    }
 
     if (this.btnTime) {
       this.btnTime.addEventListener('click', () => {
@@ -290,6 +304,12 @@ class GoaRideApp {
       });
     }
 
+    if (this.pauseCamera) {
+      this.pauseCamera.addEventListener('change', (e) => {
+        this.applyCameraMode(e.target.value, true);
+      });
+    }
+
     if (this.pauseTime) {
       this.pauseTime.addEventListener('change', (e) => {
         this.applyTimeOfDay(e.target.value, true);
@@ -360,6 +380,12 @@ class GoaRideApp {
     const qLabel = this.saved.quality === 'high' ? 'High' : 'Low';
     this.btnMenuQuality.textContent = `⚙️ Graphics: ${qLabel}`;
     this.pauseQuality.value = this.saved.quality;
+    if (this.pauseCamera) this.pauseCamera.value = this.saved.cameraMode || 'chase';
+    if (this.btnCamera) {
+      const camCfg = CAMERA_MODES[this.saved.cameraMode] || CAMERA_MODES.chase;
+      this.btnCamera.textContent = camCfg.icon;
+      this.btnCamera.title = `Camera: ${camCfg.label} (C)`;
+    }
     this.pauseCharacter.value = this.saved.character;
     this.pauseVehicle.value = this.saved.vehicle;
     this.pauseVolume.value = String(Math.round(this.saved.volume * 100));
@@ -460,6 +486,23 @@ class GoaRideApp {
     const order = ['day', 'golden', 'night'];
     const next = order[(order.indexOf(this.saved.timeOfDay) + 1) % order.length];
     this.applyTimeOfDay(next, true);
+  }
+
+  applyCameraMode(mode, showNotice = false) {
+    const valid = CAMERA_MODES[mode] ? mode : 'chase';
+    this.saved.cameraMode = valid;
+    saveState(this.saved);
+    this._syncUi();
+    if (showNotice && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
+      const cfg = CAMERA_MODES[valid];
+      this.showToast(`${cfg.icon} Camera: ${cfg.label}`);
+    }
+  }
+
+  cycleCameraMode() {
+    const order = ['chase', 'hood', 'wide'];
+    const next = order[(order.indexOf(this.saved.cameraMode || 'chase') + 1) % order.length];
+    this.applyCameraMode(next, true);
   }
 
   startGame(mode, reverseRace = false) {
@@ -627,9 +670,20 @@ class GoaRideApp {
   }
 
   _updateHud() {
-    this.hudSpeed.textContent = String(this.vehicle.getSpeedKmh());
-    this.hudNitroFill.style.width = `${Math.round(this.vehicle.nitro)}%`;
-    this.hudZone.textContent = this.vehicle.currentZone;
+    const spdStr = String(this.vehicle.getSpeedKmh());
+    if (this._hudCache.speed !== spdStr) {
+      this._hudCache.speed = spdStr;
+      this.hudSpeed.textContent = spdStr;
+    }
+    const nitroStr = `${Math.round(this.vehicle.nitro)}%`;
+    if (this._hudCache.nitro !== nitroStr) {
+      this._hudCache.nitro = nitroStr;
+      this.hudNitroFill.style.width = nitroStr;
+    }
+    if (this._hudCache.zone !== this.vehicle.currentZone) {
+      this._hudCache.zone = this.vehicle.currentZone;
+      this.hudZone.textContent = this.vehicle.currentZone;
+    }
 
     // Subtle NFS radial speed-lines along viewport edges during Nitro or >85% top speed
     if (this.speedLines) {
@@ -640,8 +694,12 @@ class GoaRideApp {
       } else if (ratio > 0.85) {
         intensity = Math.min(0.48, ((ratio - 0.85) / 0.2) * 0.48);
       }
-      this.speedLines.style.opacity = intensity.toFixed(2);
-      this.speedLines.classList.toggle('active', intensity > 0.05);
+      const opStr = intensity.toFixed(2);
+      if (this._hudCache.speedLines !== opStr) {
+        this._hudCache.speedLines = opStr;
+        this.speedLines.style.opacity = opStr;
+        this.speedLines.classList.toggle('active', intensity > 0.05);
+      }
     }
 
     if (this.modes.mode === 'free') {
@@ -748,7 +806,7 @@ class GoaRideApp {
       const wp = this.modes.getActiveWaypoint();
       this.vehicle.updateWaypointArrow(wp, wp ? wp.colorHex : 0xffd166, this.elapsed);
 
-      this.vehicle.updateCamera(this.engine.camera, 'play', dt, this.elapsed);
+      this.vehicle.updateCamera(this.engine.camera, 'play', dt, this.elapsed, this.saved.cameraMode);
       this.audio.update(
         dt,
         Math.abs(this.vehicle.speed) / (this.vehicle.spec.maxSpeed + this.vehicle.spec.nitroBonus),
@@ -758,12 +816,17 @@ class GoaRideApp {
         this.elapsed
       );
       this._updateHud();
-      this.minimap.render(this.vehicle, {
-        traffic: this.traffic.getMinimapDots(),
-        rivals: this.modes.getRivalMinimapDots(),
-        waypoint: wp,
-        elapsed: this.elapsed
-      });
+      // Throttle 2D canvas minimap redraw to 20 Hz for silky 60 FPS on Mobile Chrome
+      this._minimapAccum += dt;
+      if (this._minimapAccum >= 0.05) {
+        this._minimapAccum = 0;
+        this.minimap.render(this.vehicle, {
+          traffic: this.traffic.getMinimapDots(),
+          rivals: this.modes.getRivalMinimapDots(),
+          waypoint: wp,
+          elapsed: this.elapsed
+        });
+      }
     } else {
       // Main menu live Goa showcase orbit
       this.pedestrians.update(dt, this.elapsed, this.vehicle.position, 0);

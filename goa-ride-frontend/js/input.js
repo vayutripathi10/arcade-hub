@@ -24,9 +24,13 @@ export class GoaInput {
     this.playing = false;
 
     this._buttons = [];
+    this._cachedRects = [];
     this._bindKeyboard();
     this._bindTouch();
     this.syncTouchVisibility();
+
+    window.addEventListener('resize', () => this._refreshButtonRects(), { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(() => this._refreshButtonRects(), 120), { passive: true });
 
     // Activate touch controls automatically on the very first screen touch anywhere
     window.addEventListener(
@@ -66,6 +70,14 @@ export class GoaInput {
     if (!this.touchContainer) return;
     const show = this.playing && this.isMobileTouch;
     this.touchContainer.classList.toggle('hidden', !show);
+    if (show) this._refreshButtonRects();
+  }
+
+  _refreshButtonRects() {
+    this._cachedRects = this._buttons.map((b) => {
+      const r = b.el.getBoundingClientRect();
+      return { prop: b.prop, left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
+    });
   }
 
   _handleKeyDown(code, repeat = false) {
@@ -81,6 +93,9 @@ export class GoaInput {
       }
       if (code === 'KeyH' && this.playing) {
         this.callbacks.onHorn?.();
+      }
+      if (code === 'KeyC' && this.playing) {
+        this.callbacks.onCameraCycle?.();
       }
     }
     this.keys.add(code);
@@ -134,20 +149,33 @@ export class GoaInput {
    * (with +12px generous hit-slop) so thumbs can slide smoothly between ◀ and ▶ without ever
    * losing control and can press Gas + Nitro + Steer simultaneously!
    */
-  _evaluateTouches(touchList) {
+  _evaluateTouches(touchList, refreshRects = false) {
     if (!touchList || typeof touchList.length !== 'number') return;
+    if (refreshRects || !this._cachedRects.length || this._cachedRects[0].w === 0) {
+      this._refreshButtonRects();
+    }
     const next = { left: false, right: false, gas: false, brake: false, nitro: false };
-    const slop = 12;
+    const slop = 14;
 
     for (let i = 0; i < touchList.length; i++) {
       const t = touchList[i];
       const tx = t.clientX;
       const ty = t.clientY;
-      for (const b of this._buttons) {
-        const r = b.el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) continue;
+      let matched = false;
+      for (let j = 0; j < this._cachedRects.length; j++) {
+        const r = this._cachedRects[j];
+        if (r.w === 0 || r.h === 0) continue;
         if (tx >= r.left - slop && tx <= r.right + slop && ty >= r.top - slop && ty <= r.bottom + slop) {
-          next[b.prop] = true;
+          next[r.prop] = true;
+          matched = true;
+        }
+      }
+      // Instant direct-target fallback if browser reports a touch before layout settles
+      if (!matched && t.target && typeof t.target.closest === 'function') {
+        const btn = t.target.closest('.touch-btn');
+        if (btn) {
+          const found = this._buttons.find((b) => b.el === btn);
+          if (found) next[found.prop] = true;
         }
       }
     }
@@ -189,20 +217,25 @@ export class GoaInput {
     }
 
     if (this.touchContainer) {
-      // 1. Native Multi-Touch Engine (Android / iOS / Touchscreens — zero-drop thumb sliding!)
-      const onTouch = (e) => {
+      // 1. Native Multi-Touch Engine (zero layout-thrash on touchmove + zero-drop thumb sliding!)
+      const onTouchStart = (e) => {
         if (!this.playing) return;
         e.preventDefault();
         if (!this.isMobileTouch) {
           this.isMobileTouch = true;
           this.syncTouchVisibility();
         }
-        this._evaluateTouches(e.touches);
+        this._evaluateTouches(e.touches, true);
       };
-      this.touchContainer.addEventListener('touchstart', onTouch, { passive: false });
-      this.touchContainer.addEventListener('touchmove', onTouch, { passive: false });
-      this.touchContainer.addEventListener('touchend', onTouch, { passive: false });
-      this.touchContainer.addEventListener('touchcancel', onTouch, { passive: false });
+      const onTouchMoveOrEnd = (e) => {
+        if (!this.playing) return;
+        e.preventDefault();
+        this._evaluateTouches(e.touches, false);
+      };
+      this.touchContainer.addEventListener('touchstart', onTouchStart, { passive: false });
+      this.touchContainer.addEventListener('touchmove', onTouchMoveOrEnd, { passive: false });
+      this.touchContainer.addEventListener('touchend', onTouchMoveOrEnd, { passive: false });
+      this.touchContainer.addEventListener('touchcancel', onTouchMoveOrEnd, { passive: false });
     }
 
     // 2. PointerEvent fallback (works cleanly for stylus, mouse-emulated touch, and DevTools mobile mode!)

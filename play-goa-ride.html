@@ -201,7 +201,7 @@
                         <button type="button" class="fullscreen-exit-btn" id="fsExitBtn" onclick="toggleFullscreen()" aria-label="Exit Fullscreen Mode">
                             ✕ <span>Exit Fullscreen</span>
                         </button>
-                        <iframe class="play-iframe" id="gameIframe" src="goa-ride-frontend/index.html?v=GoaRide_V11" title="Goa Rides" tabindex="0" allow="autoplay; fullscreen"></iframe>
+                        <iframe class="play-iframe" id="gameIframe" src="goa-ride-frontend/index.html?v=GoaRide_V12" title="Goa Rides" tabindex="0" allow="autoplay; fullscreen"></iframe>
                     </div>
                     <div class="console-actions">
                         <a href="index.html" id="hub-btn" class="hub-back-btn">← Hub</a>
@@ -374,7 +374,7 @@
         const GAME_KEY_CODES = new Set([
             'KeyW', 'KeyA', 'KeyS', 'KeyD',
             'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-            'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyP', 'KeyT'
+            'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyP', 'KeyT', 'KeyC'
         ]);
         function forwardKeyToGame(eventType, e) {
             if (!GAME_KEY_CODES.has(e.code)) return;

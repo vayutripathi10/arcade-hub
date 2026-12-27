@@ -251,6 +251,12 @@ export const MAP_CONFIGS = {
   }
 };
 
+export const CAMERA_MODES = {
+  chase: { id: 'chase', label: 'Close Zoom', icon: '🎥' },
+  hood: { id: 'hood', label: 'Hood Action', icon: '🏎️' },
+  wide: { id: 'wide', label: 'Wide View', icon: '🔭' }
+};
+
 export const DEFAULT_STATE = {
   quality: 'high',
   vehicle: 'enfield',
@@ -258,6 +264,7 @@ export const DEFAULT_STATE = {
   mode: 'free', // 'free' | 'task' | 'race' | 'accident'
   mapId: 'coastal', // 'coastal' | 'ghats'
   timeOfDay: 'golden', // 'day' | 'golden' | 'night'
+  cameraMode: 'chase', // 'chase' | 'hood' | 'wide'
   volume: 0.35,
   muted: false,
   coins: 0,
@@ -268,9 +275,18 @@ export const DEFAULT_STATE = {
 };
 
 export function loadState() {
+  const isMobileDefault =
+    typeof navigator !== 'undefined' &&
+    (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints || 0) > 1);
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_STATE, viewpointsFound: [] };
+    if (!raw) {
+      return {
+        ...DEFAULT_STATE,
+        quality: isMobileDefault ? 'low' : 'high',
+        viewpointsFound: []
+      };
+    }
     const p = JSON.parse(raw);
     return {
       quality: p.quality === 'low' ? 'low' : 'high',
@@ -279,6 +295,7 @@ export function loadState() {
       mode: ['free', 'task', 'race', 'accident'].includes(p.mode) ? p.mode : 'free',
       mapId: MAP_CONFIGS[p.mapId] ? p.mapId : 'coastal',
       timeOfDay: ['day', 'golden', 'night'].includes(p.timeOfDay) ? p.timeOfDay : 'golden',
+      cameraMode: CAMERA_MODES[p.cameraMode] ? p.cameraMode : 'chase',
       volume: typeof p.volume === 'number' ? Math.max(0, Math.min(1, p.volume)) : 0.35,
       muted: Boolean(p.muted),
       coins: typeof p.coins === 'number' ? Math.max(0, Math.floor(p.coins)) : 0,
@@ -288,7 +305,11 @@ export function loadState() {
       viewpointsFound: Array.isArray(p.viewpointsFound) ? p.viewpointsFound : []
     };
   } catch {
-    return { ...DEFAULT_STATE, viewpointsFound: [] };
+    return {
+      ...DEFAULT_STATE,
+      quality: isMobileDefault ? 'low' : 'high',
+      viewpointsFound: []
+    };
   }
 }
 

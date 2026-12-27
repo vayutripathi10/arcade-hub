@@ -1944,13 +1944,18 @@ export class GoaPlayerVehicle {
     }
   }
 
-  updateCamera(camera, mode, dt, elapsed) {
+  updateCamera(camera, mode, dt, elapsed, cameraMode = 'chase') {
     const fwdX = Math.sin(this.yaw);
     const fwdZ = Math.cos(this.yaw);
     const rightX = -fwdZ;
     const rightZ = fwdX;
     const topMax = this.spec.maxSpeed + this.spec.nitroBonus;
     const sr = THREE.MathUtils.clamp(Math.abs(this.speed) / topMax, 0, 1);
+
+    if (!this._desiredPos) {
+      this._desiredPos = new THREE.Vector3();
+      this._desiredLook = new THREE.Vector3();
+    }
 
     if (mode === 'menu') {
       const ang = this.yaw + 2.52 + Math.sin(elapsed * 0.28) * 0.36;
@@ -1964,53 +1969,110 @@ export class GoaPlayerVehicle {
       const dz = this.position.z - cz;
       const len = Math.max(0.01, Math.hypot(dx, dz));
       camera.lookAt(this.position.x + (dz / len) * shift, this.position.y + 1.02, this.position.z + (-dx / len) * shift);
-      camera.fov = 50;
-      camera.updateProjectionMatrix();
+      if (Math.abs(camera.fov - 50) > 0.05) {
+        camera.fov = 50;
+        camera.updateProjectionMatrix();
+      }
       this.camInitialized = false;
       return;
     }
 
-    const targetDriftLag = THREE.MathUtils.clamp(this.lateralSlip * 0.28 + this.leanAngle * 1.4, -1.35, 1.35);
+    // Mobile & compact screen detection: apply tighter zoom & closer distance for crisp visibility!
+    const isMobileZoom =
+      Math.min(window.innerWidth, window.innerHeight) <= 520 ||
+      camera.aspect < 1.35 ||
+      'ontouchstart' in window ||
+      (navigator.maxTouchPoints || 0) > 0;
+
+    const targetDriftLag =
+      cameraMode === 'hood'
+        ? 0
+        : THREE.MathUtils.clamp(this.lateralSlip * 0.25 + this.leanAngle * 1.25, -1.25, 1.25);
     this.camDriftOffset = THREE.MathUtils.lerp(this.camDriftOffset, targetDriftLag, 1 - Math.exp(-5.5 * dt));
 
-    const baseDist = this.type === 'gt911' ? 6.9 : this.type === 'jeep' ? 7.0 : 5.85;
-    const chaseDist = THREE.MathUtils.lerp(baseDist, baseDist + 1.45, sr) + (this.isBoosting ? 0.8 : 0);
-    const chaseH = this.type === 'gt911' ? 2.55 : this.type === 'jeep' ? 3.15 : 2.68;
+    const baseDist = this.type === 'gt911' ? 6.6 : this.type === 'jeep' ? 6.7 : 5.55;
+    const baseH = this.type === 'gt911' ? 2.45 : this.type === 'jeep' ? 3.0 : 2.55;
 
-    const desiredPos = new THREE.Vector3(
-      this.position.x - fwdX * chaseDist + rightX * this.camDriftOffset,
-      this.position.y + chaseH,
-      this.position.z - fwdZ * chaseDist + rightZ * this.camDriftOffset
-    );
-    const desiredLook = new THREE.Vector3(
-      this.position.x + fwdX * 7.8,
-      this.position.y + (this.type === 'gt911' ? 1.18 : 1.42),
-      this.position.z + fwdZ * 7.8
-    );
+    let posLerp = 9.0;
+    let lookLerp = 13.0;
+    let targetFov = 54;
 
-    if (!this.camInitialized) {
-      this.camPos.copy(desiredPos);
-      this.camLook.copy(desiredLook);
-      this.camInitialized = true;
+    if (cameraMode === 'hood') {
+      // Camera Mode 2: Hood / Handlebar Action Cam (ultra-clear forward view & speed sensation)
+      const fwdOffset = this.spec.isMoto ? 0.52 : this.type === 'gt911' ? 0.92 : 0.72;
+      const hoodH = this.spec.isMoto ? 1.52 : this.type === 'gt911' ? 1.24 : 1.64;
+      this._desiredPos.set(
+        this.position.x + fwdX * fwdOffset,
+        this.position.y + hoodH,
+        this.position.z + fwdZ * fwdOffset
+      );
+      this._desiredLook.set(
+        this.position.x + fwdX * 26.0,
+        this.position.y + hoodH - 0.38,
+        this.position.z + fwdZ * 26.0
+      );
+      posLerp = 24.0;
+      lookLerp = 24.0;
+      targetFov = THREE.MathUtils.lerp(isMobileZoom ? 56 : 62, isMobileZoom ? 66 : 72, sr) + (this.isBoosting ? 5.0 : 0);
+    } else if (cameraMode === 'wide') {
+      // Camera Mode 3: Pulled-Back Wide Coastal View (panoramic turns & traffic overview)
+      const distScale = isMobileZoom ? 1.12 : 1.32;
+      const wideDist = THREE.MathUtils.lerp(baseDist * distScale, baseDist * distScale + 1.5, sr) + (this.isBoosting ? 0.85 : 0);
+      const wideH = baseH * (isMobileZoom ? 1.22 : 1.3);
+      this._desiredPos.set(
+        this.position.x - fwdX * wideDist + rightX * this.camDriftOffset * 1.1,
+        this.position.y + wideH,
+        this.position.z - fwdZ * wideDist + rightZ * this.camDriftOffset * 1.1
+      );
+      this._desiredLook.set(
+        this.position.x + fwdX * 9.2,
+        this.position.y + (this.type === 'gt911' ? 1.25 : 1.48),
+        this.position.z + fwdZ * 9.2
+      );
+      targetFov = THREE.MathUtils.lerp(isMobileZoom ? 58 : 62, isMobileZoom ? 68 : 73, sr) + (this.isBoosting ? 5.5 : 0);
     } else {
-      this.camPos.lerp(desiredPos, 1 - Math.exp(-8.5 * dt));
-      this.camLook.lerp(desiredLook, 1 - Math.exp(-12.5 * dt));
+      // Camera Mode 1 (Default): Close Zoom Chase (larger vehicle & sharper road/traffic visibility on mobile!)
+      const distScale = isMobileZoom ? 0.72 : 0.88;
+      const chaseDist = THREE.MathUtils.lerp(baseDist * distScale, baseDist * distScale + 1.15, sr) + (this.isBoosting ? 0.65 : 0);
+      const chaseH = baseH * (isMobileZoom ? 0.88 : 0.96);
+      this._desiredPos.set(
+        this.position.x - fwdX * chaseDist + rightX * this.camDriftOffset * 0.85,
+        this.position.y + chaseH,
+        this.position.z - fwdZ * chaseDist + rightZ * this.camDriftOffset * 0.85
+      );
+      this._desiredLook.set(
+        this.position.x + fwdX * (isMobileZoom ? 8.8 : 8.2),
+        this.position.y + (this.type === 'gt911' ? 1.14 : 1.36),
+        this.position.z + fwdZ * (isMobileZoom ? 8.8 : 8.2)
+      );
+      targetFov = THREE.MathUtils.lerp(isMobileZoom ? 48 : 55, isMobileZoom ? 57 : 65, sr) + (this.isBoosting ? 4.5 : 0);
+    }
+
+    if (!this.camInitialized || this._lastCamMode !== cameraMode) {
+      this.camPos.copy(this._desiredPos);
+      this.camLook.copy(this._desiredLook);
+      this.camInitialized = true;
+      this._lastCamMode = cameraMode;
+    } else {
+      this.camPos.lerp(this._desiredPos, 1 - Math.exp(-posLerp * dt));
+      this.camLook.lerp(this._desiredLook, 1 - Math.exp(-lookLerp * dt));
     }
 
     camera.position.copy(this.camPos);
 
-    const speedShake = sr > 0.62 ? (sr - 0.62) * (this.isBoosting ? 0.16 : 0.085) : 0;
-    const totalShake = this.cameraShake * 0.45 + speedShake;
+    const speedShake = sr > 0.64 ? (sr - 0.64) * (this.isBoosting ? 0.14 : 0.075) : 0;
+    const totalShake = this.cameraShake * 0.42 + speedShake * (cameraMode === 'hood' ? 0.45 : 1.0);
     if (totalShake > 0.001) {
       camera.position.x += Math.sin(elapsed * 58) * totalShake;
       camera.position.y += Math.cos(elapsed * 71) * totalShake * 0.75;
     }
     camera.lookAt(this.camLook);
 
-    // Smooth NFS FOV ramp: 58° cruise up to 75° under Nitro Boost!
-    const targetFov = THREE.MathUtils.lerp(58, 69, sr) + (this.isBoosting ? 6.0 : 0);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6 * dt));
-    camera.updateProjectionMatrix();
+    const prevFov = camera.fov;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6.5 * dt));
+    if (Math.abs(camera.fov - prevFov) > 0.015) {
+      camera.updateProjectionMatrix();
+    }
   }
 
   getSpeedRatio() {

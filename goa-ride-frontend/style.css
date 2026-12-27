@@ -796,14 +796,14 @@ kbd {
   transform: translateX(-50%) translateY(0);
 }
 
-/* Mobile-Only LARGE Multi-Touch Ergonomic Controls (Bottom-Left ◀▶, Bottom-Right ⚡ + ▼▲) */
+/* Mobile-Only LARGE Multi-Touch Ergonomic Controls (Bottom-Left ◀▶ shifted inward from Android back-gesture edge, Bottom-Right ⚡ + ▼▲) */
 .touch-controls {
-  position: absolute;
+  position: fixed;
   left: 0;
   right: 0;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 25;
-  padding: 0 max(12px, env(safe-area-inset-right, 12px)) 0 max(12px, env(safe-area-inset-left, 12px));
+  padding: 0 max(16px, calc(env(safe-area-inset-right, 0px) + 14px)) 0 max(28px, calc(env(safe-area-inset-left, 0px) + 22px));
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -862,6 +862,7 @@ kbd {
   user-select: none;
   -webkit-user-select: none;
   cursor: pointer;
+  will-change: transform;
 }
 
 .touch-btn .t-arrow {
@@ -1160,8 +1161,37 @@ select {
   }
 }
 
+/* Mobile Chrome GPU Performance Boost: avoid expensive backdrop-filter blur over live 60FPS WebGL */
+@media (pointer: coarse), (max-width: 900px) {
+  .hud-btn,
+  .hud-pill,
+  .touch-btn {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .hud-btn,
+  .hud-pill {
+    background: rgba(18, 13, 28, 0.88);
+  }
+  .touch-btn {
+    background: rgba(18, 13, 28, 0.78);
+  }
+  .touch-gas {
+    background: rgba(24, 152, 150, 0.62);
+  }
+  .touch-brake {
+    background: rgba(205, 62, 68, 0.6);
+  }
+  .touch-nitro {
+    background: rgba(28, 168, 195, 0.52);
+  }
+}
+
 /* Portrait Mobile (<= 540px wide): Prevent HUD & Minimap Right-Edge Clipping */
 @media (max-width: 540px) {
+  .touch-controls {
+    padding: 0 10px 0 18px;
+  }
   .hud {
     padding: max(6px, env(safe-area-inset-top, 6px)) 8px 0 8px;
   }

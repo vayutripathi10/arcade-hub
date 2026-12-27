@@ -95,6 +95,9 @@ const TIME_PRESETS = {
 export class GoaEngine {
   constructor(canvas, initialQuality = 'high', initialTimeOfDay = 'golden') {
     this.canvas = canvas;
+    this.isMobile =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+      (navigator.maxTouchPoints || 0) > 1;
     this.quality = QUALITY_PRESETS[initialQuality] ? initialQuality : 'high';
     this.timeOfDay = TIME_PRESETS[initialTimeOfDay] ? initialTimeOfDay : 'golden';
     this._envRT = null;
@@ -182,7 +185,8 @@ export class GoaEngine {
         uMieWarm: { value: tp.mieWarm.clone() },
         uCloudDark: { value: tp.cloudDark.clone() },
         uCloudLit: { value: tp.cloudLit.clone() },
-        uStarIntensity: { value: tp.starIntensity }
+        uStarIntensity: { value: tp.starIntensity },
+        uSimpleClouds: { value: this.quality === 'low' || this.isMobile ? 1.0 : 0.0 }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -202,6 +206,7 @@ export class GoaEngine {
         uniform vec3 uCloudDark;
         uniform vec3 uCloudLit;
         uniform float uStarIntensity;
+        uniform float uSimpleClouds;
         varying vec3 vDir;
 
         float hash(vec2 p) {
@@ -218,12 +223,14 @@ export class GoaEngine {
           );
         }
         float fbm(vec2 p) {
-          float v = 0.0;
-          float a = 0.52;
-          for (int i = 0; i < 4; i++) {
-            v += a * noise(p);
+          float v = 0.52 * noise(p);
+          p = p * 2.05 + vec2(13.4, 7.1);
+          v += 0.26 * noise(p);
+          if (uSimpleClouds < 0.5) {
             p = p * 2.05 + vec2(13.4, 7.1);
-            a *= 0.5;
+            v += 0.13 * noise(p);
+            p = p * 2.05 + vec2(13.4, 7.1);
+            v += 0.065 * noise(p);
           }
           return v;
         }
@@ -317,7 +324,12 @@ export class GoaEngine {
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
 
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 0.94);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
+      0.28,
+      0.45,
+      0.94
+    );
     this.composer.addPass(this.bloomPass);
 
     this.outputPass = new OutputPass();
@@ -375,9 +387,13 @@ export class GoaEngine {
     this.quality = QUALITY_PRESETS[name] ? name : 'high';
     this.useBloom = this.quality === 'high';
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxDpr));
+    const maxDpr = this.isMobile ? Math.min(preset.maxDpr, 1.25) : preset.maxDpr;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.shadowMap.enabled = preset.shadows;
     this.sunLight.castShadow = preset.shadows;
+    if (this.skyMat) {
+      this.skyMat.uniforms.uSimpleClouds.value = this.quality === 'low' || this.isMobile ? 1.0 : 0.0;
+    }
 
     if (this.sunLight.shadow.mapSize.width !== preset.shadowMapSize) {
       this.sunLight.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
@@ -416,7 +432,7 @@ export class GoaEngine {
       this.composer.setSize(w, h);
     }
     if (this.bloomPass) {
-      this.bloomPass.resolution.set(w, h);
+      this.bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
     }
   }
 
