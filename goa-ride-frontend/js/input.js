@@ -1,9 +1,11 @@
 /**
- * Goa Ride Input Manager:
- * - Desktop: WASD / Arrow Keys, Space (Brake), Shift (Nitro Boost), H (Horn), P / Esc (Pause)
+ * Goa Ride V10 Input Manager:
+ * - Desktop: WASD / Arrow Keys, Space (Brake), Shift (Nitro Boost), T (Day/Sunset/Night), H (Horn), P / Esc (Pause)
  * - Mobile / Tablet ONLY: Automatically detects touch devices (`ontouchstart` / coarse pointer)
- *   and renders ergonomic bottom-left (◀ ▶) and bottom-right (▲ ▼ ⚡) touch controls.
- *   Strictly hidden on desktop!
+ *   and renders LARGE ergonomic bottom-left (◀ ▶) and bottom-right (⚡ / ▼ ▲) thumb zones with:
+ *   • True multi-touch hit-testing across all active `e.touches` (simultaneous Steer + Gas + Nitro!)
+ *   • Seamless thumb-sliding between ◀ and ▶ without lifting your finger or losing steering
+ *   • Generous +12px invisible touch hit-slop around every button so arrow controls never miss!
  */
 export class GoaInput {
   constructor(touchContainer, callbacks = {}) {
@@ -12,12 +14,14 @@ export class GoaInput {
 
     this.keys = new Set();
     this.touch = { left: false, right: false, gas: false, brake: false, nitro: false };
+    this.activePointers = new Map(); // pointerId -> prop (for non-touch / mouse / DevTools emulation)
     this.isMobileTouch =
       window.matchMedia('(pointer: coarse)').matches ||
       'ontouchstart' in window ||
       (navigator.maxTouchPoints || 0) > 0;
     this.playing = false;
 
+    this._buttons = [];
     this._bindKeyboard();
     this._bindTouch();
     this.syncTouchVisibility();
@@ -27,13 +31,21 @@ export class GoaInput {
     this.playing = isPlaying;
     if (!isPlaying) {
       this.keys.clear();
-      this.touch.left = false;
-      this.touch.right = false;
-      this.touch.gas = false;
-      this.touch.brake = false;
-      this.touch.nitro = false;
+      this.activePointers.clear();
+      this._clearTouchState();
     }
     this.syncTouchVisibility();
+  }
+
+  _clearTouchState() {
+    this.touch.left = false;
+    this.touch.right = false;
+    this.touch.gas = false;
+    this.touch.brake = false;
+    this.touch.nitro = false;
+    for (const b of this._buttons) {
+      b.el.classList.remove('pressed');
+    }
   }
 
   syncTouchVisibility() {
@@ -43,7 +55,7 @@ export class GoaInput {
   }
 
   _handleKeyDown(code, repeat = false) {
-    // Hide mobile touch overlay if desktop keyboard is actively used
+    // Hide mobile touch overlay only when physical desktop keyboard keys are actively pressed
     if (this.isMobileTouch && !repeat) {
       this.isMobileTouch = false;
       this.syncTouchVisibility();
@@ -74,7 +86,11 @@ export class GoaInput {
     });
 
     window.addEventListener('keyup', (e) => this._handleKeyUp(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.activePointers.clear();
+      this._clearTouchState();
+    });
 
     // Receive forwarded keyboard events from parent Arcade Hub wrapper (keeps controls working in Fullscreen!)
     window.addEventListener('message', (e) => {
@@ -90,8 +106,57 @@ export class GoaInput {
       }
     });
 
-    // Grab focus when clicking inside the game canvas
     window.addEventListener('pointerdown', () => window.focus(), { passive: true });
+  }
+
+  _syncTouchVisuals() {
+    for (const b of this._buttons) {
+      b.el.classList.toggle('pressed', Boolean(this.touch[b.prop]));
+    }
+  }
+
+  /**
+   * Evaluates ALL active multi-touch fingers simultaneously against the 5 large control pads
+   * (with +12px generous hit-slop) so thumbs can slide smoothly between ◀ and ▶ without ever
+   * losing control and can press Gas + Nitro + Steer simultaneously!
+   */
+  _evaluateTouches(touchList) {
+    if (!touchList || typeof touchList.length !== 'number') return;
+    const next = { left: false, right: false, gas: false, brake: false, nitro: false };
+    const slop = 12;
+
+    for (let i = 0; i < touchList.length; i++) {
+      const t = touchList[i];
+      const tx = t.clientX;
+      const ty = t.clientY;
+      for (const b of this._buttons) {
+        const r = b.el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (tx >= r.left - slop && tx <= r.right + slop && ty >= r.top - slop && ty <= r.bottom + slop) {
+          next[b.prop] = true;
+        }
+      }
+    }
+
+    this.touch.left = next.left;
+    this.touch.right = next.right;
+    this.touch.gas = next.gas;
+    this.touch.brake = next.brake;
+    this.touch.nitro = next.nitro;
+    this._syncTouchVisuals();
+  }
+
+  _recomputeFromPointers() {
+    const next = { left: false, right: false, gas: false, brake: false, nitro: false };
+    for (const prop of this.activePointers.values()) {
+      next[prop] = true;
+    }
+    this.touch.left = next.left;
+    this.touch.right = next.right;
+    this.touch.gas = next.gas;
+    this.touch.brake = next.brake;
+    this.touch.nitro = next.nitro;
+    this._syncTouchVisuals();
   }
 
   _bindTouch() {
@@ -103,27 +168,72 @@ export class GoaInput {
       ['touch-nitro', 'nitro']
     ];
 
+    this._buttons = [];
     for (const [id, prop] of map) {
       const el = document.getElementById(id);
-      if (!el) continue;
+      if (el) this._buttons.push({ el, prop });
+    }
 
-      const down = (e) => {
+    if (this.touchContainer) {
+      // 1. Native Multi-Touch Engine (Android / iOS / Touchscreens — zero-drop thumb sliding!)
+      const onTouch = (e) => {
+        if (!this.playing) return;
+        e.preventDefault();
+        if (!this.isMobileTouch) {
+          this.isMobileTouch = true;
+          this.syncTouchVisibility();
+        }
+        this._evaluateTouches(e.touches);
+      };
+      this.touchContainer.addEventListener('touchstart', onTouch, { passive: false });
+      this.touchContainer.addEventListener('touchmove', onTouch, { passive: false });
+      this.touchContainer.addEventListener('touchend', onTouch, { passive: false });
+      this.touchContainer.addEventListener('touchcancel', onTouch, { passive: false });
+    }
+
+    // 2. PointerEvent fallback (works cleanly for stylus, mouse-emulated touch, and DevTools mobile mode!)
+    for (const { el, prop } of this._buttons) {
+      el.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return; // Handled natively by multi-touch above
         e.preventDefault();
         this.isMobileTouch = true;
         this.syncTouchVisibility();
-        this.touch[prop] = true;
-        el.classList.add('pressed');
-      };
-      const up = (e) => {
-        e.preventDefault();
-        this.touch[prop] = false;
-        el.classList.remove('pressed');
-      };
+        try { el.setPointerCapture(e.pointerId); } catch {}
+        this.activePointers.set(e.pointerId, prop);
+        this._recomputeFromPointers();
+      });
 
-      el.addEventListener('pointerdown', down);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', up);
+      el.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || !this.activePointers.has(e.pointerId)) return;
+        const slop = 12;
+        const tx = e.clientX;
+        const ty = e.clientY;
+        let hit = null;
+        for (const b of this._buttons) {
+          const r = b.el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          if (tx >= r.left - slop && tx <= r.right + slop && ty >= r.top - slop && ty <= r.bottom + slop) {
+            hit = b.prop;
+            break;
+          }
+        }
+        if (hit && this.activePointers.get(e.pointerId) !== hit) {
+          this.activePointers.set(e.pointerId, hit);
+          this._recomputeFromPointers();
+        }
+      });
+
+      const endPtr = (e) => {
+        if (e.pointerType === 'touch') return;
+        if (this.activePointers.has(e.pointerId)) {
+          e.preventDefault();
+          this.activePointers.delete(e.pointerId);
+          this._recomputeFromPointers();
+        }
+      };
+      el.addEventListener('pointerup', endPtr);
+      el.addEventListener('pointercancel', endPtr);
+      el.addEventListener('lostpointercapture', endPtr);
     }
 
     window.addEventListener(

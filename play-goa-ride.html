@@ -8,7 +8,7 @@
     <link rel="canonical" href="https://arcadehubplay.com/play-goa-ride">
     <title>Play Goa Ride - Free 3D Coastal Driving &amp; Racing Game | Arcade Hub</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="hub-style.css?v=20">
+    <link rel="stylesheet" href="hub-style.css?v=21">
     <style>
         html, body {
             overflow-x: hidden;
@@ -189,7 +189,7 @@
                         <button type="button" class="fullscreen-exit-btn" id="fsExitBtn" onclick="toggleFullscreen()" aria-label="Exit Fullscreen Mode">
                             ✕ <span>Exit Fullscreen</span>
                         </button>
-                        <iframe class="play-iframe" id="gameIframe" src="goa-ride-frontend/index.html?v=GoaRide_V4" title="Goa Ride" tabindex="0" allow="autoplay; fullscreen"></iframe>
+                        <iframe class="play-iframe" id="gameIframe" src="goa-ride-frontend/index.html?v=GoaRide_V10" title="Goa Ride" tabindex="0" allow="autoplay; fullscreen"></iframe>
                     </div>
                     <div class="console-actions">
                         <a href="index.html" id="hub-btn" class="hub-back-btn">← Hub</a>
@@ -362,7 +362,7 @@
         const GAME_KEY_CODES = new Set([
             'KeyW', 'KeyA', 'KeyS', 'KeyD',
             'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-            'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyP'
+            'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyP', 'KeyT'
         ]);
         function forwardKeyToGame(eventType, e) {
             if (!GAME_KEY_CODES.has(e.code)) return;

@@ -154,7 +154,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"></noscript>
-    <link rel="stylesheet" href="hub-style.css?v=20">
+    <link rel="stylesheet" href="hub-style.css?v=21">
 
     <style>
         .retro-card {
@@ -328,7 +328,7 @@
                     <span class="stat-divider" aria-hidden="true"></span>
                     <div class="stat-pill">
                         <span class="pill-icon">⚡</span>
-                        <span class="pill-value">28</span>
+                        <span class="pill-value">29</span>
                         <span class="pill-label">Games</span>
                     </div>
                     <span class="stat-divider" aria-hidden="true"></span>
@@ -352,6 +352,38 @@
     </div>
 
     <main class="container">
+
+        <!-- New Release Featured Section -->
+        <section class="new-release-section" id="newReleaseSection" data-category="action" aria-label="New Release">
+            <div class="new-release-header">
+                <span class="new-release-pill">🔥 NEW RELEASE</span>
+                <span class="new-release-sublabel">Just Landed on Arcade Hub</span>
+            </div>
+            <a href="play-goa-ride" class="new-release-card">
+                <div class="new-release-media">
+                    <img src="goa-ride-frontend/thumbnail.svg" alt="Goa Ride — 3D Coastal Driving &amp; Racing" loading="eager">
+                    <span class="new-release-badge">NEW</span>
+                </div>
+                <div class="new-release-body">
+                    <div class="new-release-meta">
+                        <span class="card-tag">3D Coastal Driving</span>
+                        <span class="card-rating">★ 5.0</span>
+                    </div>
+                    <h2 class="new-release-title">🌴 Goa Ride</h2>
+                    <p class="new-release-desc">Cruise, race, and deliver across sunny coastal Goa — ride a Royal Enfield, Midnight 911 GT, Classic Vespa, or Beach Jeep across Baga Coast &amp; Ghats Hairpins in Day, Golden Sunset, or Night.</p>
+                    <div class="new-release-chips">
+                        <span>🗺️ 2 Maps</span>
+                        <span>🏍️ 4 Vehicles</span>
+                        <span>🌅 Day · Sunset · Night</span>
+                        <span>🎮 4 Modes</span>
+                    </div>
+                    <div class="new-release-footer">
+                        <span class="new-release-cta">Play Now →</span>
+                        <span class="new-release-hint">Desktop &amp; Mobile Landscape</span>
+                    </div>
+                </div>
+            </a>
+        </section>
 
         <div class="games-grid" id="gamesGrid">
 
@@ -1135,6 +1167,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         const filterBtns = document.querySelectorAll('.filter-btn');
         const cards = document.querySelectorAll('.games-grid .game-card');
+        const newReleaseSection = document.getElementById('newReleaseSection');
         if (!filterBtns.length || !cards.length) return;
 
         filterBtns.forEach(btn => {
@@ -1142,6 +1175,11 @@
                 filterBtns.forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 const filter = btn.dataset.filter;
+
+                if (newReleaseSection) {
+                    const showFeatured = filter === 'all' || newReleaseSection.dataset.category === filter;
+                    newReleaseSection.style.display = showFeatured ? '' : 'none';
+                }
 
                 cards.forEach(card => {
                     const cat = card.dataset.category;
