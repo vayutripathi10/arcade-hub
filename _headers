@@ -6,6 +6,9 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Content-Security-Policy: default-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://www.googletagmanager.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://*.googletagmanager.com https://*.google.com https://*.googlesyndication.com https://*.googleadservices.com https://static.cloudflareinsights.com https://cdnjs.cloudflare.com https://sonora-yt-search.vayutripathi.workers.dev https://youtube-transcript-proxy.vayutripathi.workers.dev https://*.jsdelivr.net https://*.staticimgly.com https://*.esm.sh https://*.unpkg.com https://*.youtube.com https://s.ytimg.com; frame-src 'self' https://*.google.com https://*.doubleclick.net https://*.googlesyndication.com https://*.youtube.com https://*.youtube-nocookie.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.google.com https://*.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net https://*.ytimg.com https://*.youtube.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' blob: data: https://*.youtube.com https://*.googlevideo.com; connect-src 'self' blob: https://api.open-meteo.com https://ipwho.is https://ipapi.co https://*.google-analytics.com https://*.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.cloudflare.com https://sonora-yt-search.vayutripathi.workers.dev https://youtube-transcript-proxy.vayutripathi.workers.dev https://*.jsdelivr.net https://*.githubusercontent.com https://*.staticimgly.com https://*.esm.sh https://*.unpkg.com https://noembed.com https://*.youtube.com https://*.youtube-nocookie.com; worker-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval' https://*.jsdelivr.net https://*.staticimgly.com https://*.esm.sh https://*.unpkg.com; child-src 'self' blob: https://*.youtube.com https://*.youtube-nocookie.com;
 
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
 /*.html
   Cache-Control: public, max-age=0, must-revalidate
 
@@ -14,6 +17,24 @@
 
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
+
+/hub-style.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/play-goa-ride
+  Cache-Control: public, max-age=0, must-revalidate
+
+/updates
+  Cache-Control: public, max-age=0, must-revalidate
+
+/goa-ride-frontend/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/goa-ride-frontend/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/goa-ride-frontend/assets/*
+  Cache-Control: public, max-age=0, must-revalidate
 
 /sonora
   Cache-Control: public, max-age=0, must-revalidate

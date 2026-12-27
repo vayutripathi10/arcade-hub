@@ -6,10 +6,87 @@ const isSubfolder = window.location.pathname.includes('/retro-racer-frontend/') 
 
 const swPath = window.location.pathname.endsWith('/404.html') ? '/sw.js' : (isSubfolder ? '../sw.js' : 'sw.js');
 
+// Automatic Release Cache Cleaner: detects any new deploy via ETag/Last-Modified on sw.js & index.html
+// and purges all previous Service Worker caches automatically on every push!
+async function checkAndCleanDeployCache(reg) {
+    try {
+        if (!navigator.onLine) return;
+        const [swHead, idxHead] = await Promise.all([
+            fetch('/sw.js', { method: 'HEAD', cache: 'no-store' }).catch(() => null),
+            fetch('/index.html', { method: 'HEAD', cache: 'no-store' }).catch(() => null)
+        ]);
+        const part = (res) => {
+            if (!res || !res.ok) return '';
+            return [
+                res.headers.get('etag') || '',
+                res.headers.get('last-modified') || '',
+                res.headers.get('content-length') || ''
+            ].join(':');
+        };
+        const deploySig = `${part(swHead)}|${part(idxHead)}`;
+        if (!deploySig || deploySig === '::|::') return;
+
+        let prevSig = null;
+        try { prevSig = localStorage.getItem('arcade_hub_deploy_sig'); } catch {}
+
+        if (!prevSig) {
+            try { localStorage.setItem('arcade_hub_deploy_sig', deploySig); } catch {}
+            return;
+        }
+
+        if (prevSig !== deploySig) {
+            console.log('[Cache Cleaner] New deployment detected — purging previous caches...');
+            try { localStorage.setItem('arcade_hub_deploy_sig', deploySig); } catch {}
+
+            if ('caches' in window) {
+                const keys = await caches.keys();
+                await Promise.all(keys.map((k) => caches.delete(k)));
+            }
+            if (reg) {
+                await reg.update().catch(() => {});
+                if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+
+            let alreadyReloaded = null;
+            try { alreadyReloaded = sessionStorage.getItem('arcade_hub_reloaded_sig'); } catch {}
+            if (alreadyReloaded !== deploySig) {
+                try { sessionStorage.setItem('arcade_hub_reloaded_sig', deploySig); } catch {}
+                window.location.reload();
+            }
+        }
+    } catch (err) {
+        console.warn('[Cache Cleaner] Check skipped:', err);
+    }
+}
+
 if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let swReloadPending = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloadPending) return;
+        swReloadPending = true;
+        try {
+            const key = 'arcade_hub_sw_ctrl_reloaded';
+            if (sessionStorage.getItem(key) === '1') return;
+            sessionStorage.setItem(key, '1');
+        } catch {}
+        window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register(swPath)
-            .then((reg) => console.log('Service Worker registered successfully with scope:', reg.scope))
+        navigator.serviceWorker.register(swPath, { updateViaCache: 'none' })
+            .then((reg) => {
+                console.log('Service Worker registered successfully with scope:', reg.scope);
+                reg.update().catch(() => {});
+                checkAndCleanDeployCache(reg);
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') {
+                        reg.update().catch(() => {});
+                        checkAndCleanDeployCache(reg);
+                    }
+                });
+            })
             .catch((err) => console.warn('Service Worker registration failed:', err));
     });
 }

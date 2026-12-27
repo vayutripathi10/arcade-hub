@@ -484,8 +484,14 @@ class GoaRideApp {
     this.podiumOverlay.classList.add('hidden');
     this.hud.classList.remove('hidden');
     this.raceCountdown.classList.add('hidden');
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const mc = this.menuOverlay.querySelector('.menu-card');
+    if (mc) mc.scrollTop = 0;
     this.input.setPlaying(true);
     this._syncUi();
+    setTimeout(() => this.engine.resize(), 120);
 
     if (mode === 'free') this.showToast('🌴 Free Roam · Find 5 Hidden Goa Viewpoints!');
     else if (mode === 'task') this.showToast('📦 Follow the Floating Arrow to Pick Up!');
@@ -505,6 +511,7 @@ class GoaRideApp {
     if (this.screen !== 'PAUSED') return;
     this.screen = 'PLAYING';
     this.pauseOverlay.classList.add('hidden');
+    window.scrollTo(0, 0);
     this.input.setPlaying(true);
     this.audio.setPaused(false);
     this.lastFrame = performance.now();

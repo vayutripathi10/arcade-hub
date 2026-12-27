@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-cache-v482';
+const CACHE_NAME = 'arcade-hub-cache-v483';
 const CORE_ASSETS = [
     'index.html',
     'hub-style.css',
@@ -135,23 +135,28 @@ async function sendQueuedAnalytics() {
     }
 }
 
-// Install Event - Pre-cache core shell
+// Install Event - Pre-cache core shell using cache:'reload' so stale HTTP cache never leaks into new SW
 self.addEventListener('install', (e) => {
     e.waitUntil(
         caches.open(CACHE_NAME).then((cache) => {
-            console.log('[Service Worker] Pre-caching core assets');
+            console.log('[Service Worker] Pre-caching fresh core assets for', CACHE_NAME);
             return Promise.allSettled(
                 CORE_ASSETS.map((asset) => {
-                    return cache.add(asset).catch((err) => {
-                        console.warn(`[Service Worker] Failed to pre-cache asset: ${asset}`, err);
-                    });
+                    const freshReq = new Request(asset, { cache: 'reload' });
+                    return fetch(freshReq)
+                        .then((res) => {
+                            if (res && res.ok) return cache.put(asset, res);
+                        })
+                        .catch((err) => {
+                            console.warn(`[Service Worker] Failed to pre-cache asset: ${asset}`, err);
+                        });
                 })
             );
         }).then(() => self.skipWaiting())
     );
 });
 
-// Activate Event - Clean up old caches & attempt to sync queued analytics
+// Activate Event - Clean up ALL previous caches & notify open clients
 self.addEventListener('activate', (e) => {
     e.waitUntil(
         caches.keys().then((keys) => {
@@ -163,12 +168,28 @@ self.addEventListener('activate', (e) => {
                     }
                 })
             );
-        }).then(() => {
-            self.clients.claim();
+        }).then(async () => {
+            await self.clients.claim();
+            const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+            for (const client of allClients) {
+                client.postMessage({ type: 'SW_CACHE_CLEANED', cacheName: CACHE_NAME });
+            }
             // Try to sync any queued offline analytics on Service Worker activation
             return sendQueuedAnalytics().catch(() => {});
         })
     );
+});
+
+// Message listener for on-demand cache cleanup and immediate SW activation
+self.addEventListener('message', (e) => {
+    if (!e.data) return;
+    if (e.data.type === 'SKIP_WAITING') {
+        self.skipWaiting();
+    } else if (e.data.type === 'CLEAN_ALL_CACHES') {
+        e.waitUntil(
+            caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        );
+    }
 });
 
 // Sync Event - Standard background sync API fallback
@@ -180,8 +201,12 @@ self.addEventListener('sync', (e) => {
 
 // Clean URL helper to map routes to physical .html files in cache
 function matchCache(request) {
-    // 1. Try exact match (with ignoreSearch to handle query params like ?v=123)
-    return caches.match(request, { ignoreSearch: true }).then((res) => {
+    // 1. Try EXACT match first (respects ?v= cache-busting query params!)
+    return caches.match(request).then((exactRes) => {
+        if (exactRes) return exactRes;
+        // 2. Fallback to ignoreSearch only when exact versioned entry is absent offline
+        return caches.match(request, { ignoreSearch: true });
+    }).then((res) => {
         if (res) return res;
 
         const url = new URL(request.url);
@@ -257,6 +282,11 @@ self.addEventListener('fetch', (e) => {
         return;
     }
 
+    // Never intercept non-GET requests (like HEAD deploy cache-cleaner probes) except analytics
+    if (e.request.method !== 'GET' && !isAnalyticsRequest) {
+        return;
+    }
+
     if (isAnalyticsRequest) {
         e.respondWith(
             fetch(e.request.clone())
@@ -317,7 +347,34 @@ self.addEventListener('fetch', (e) => {
         return;
     }
 
-    // Stale-While-Revalidate for images, audio, video, and fonts
+    // Network-First (1.8s fast timeout -> cache fallback) for versioned images & game cover thumbnails
+    // so updated cover artwork always appears immediately on deploy!
+    const isFreshMediaAsset =
+        e.request.destination === 'image' &&
+        (url.search.includes('v=') || url.pathname.includes('thumbnail.'));
+
+    if (isFreshMediaAsset) {
+        e.respondWith(
+            fetchWithTimeout(new Request(e.request, { cache: 'no-cache' }), 1800).then((networkResponse) => {
+                if (networkResponse && networkResponse.status === 200) {
+                    const responseToCache = networkResponse.clone();
+                    caches.open(CACHE_NAME).then((cache) => {
+                        cache.put(e.request, responseToCache.clone());
+                        // Also refresh unversioned pathname entry so offline fallback stays fresh
+                        cache.put(url.pathname.replace(/^\//, ''), responseToCache);
+                    });
+                }
+                return networkResponse;
+            }).catch(() => {
+                return matchCache(e.request).then((cachedResponse) => {
+                    return cachedResponse || new Response('Offline resource not found', { status: 404, statusText: 'Offline' });
+                });
+            })
+        );
+        return;
+    }
+
+    // Stale-While-Revalidate for other static images, audio, video, and fonts
     const isStaticAsset = 
         e.request.destination === 'image' ||
         e.request.destination === 'font' ||

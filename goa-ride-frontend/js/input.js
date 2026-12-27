@@ -15,7 +15,9 @@ export class GoaInput {
     this.keys = new Set();
     this.touch = { left: false, right: false, gas: false, brake: false, nitro: false };
     this.activePointers = new Map(); // pointerId -> prop (for non-touch / mouse / DevTools emulation)
+    this._isMobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent || '');
     this.isMobileTouch =
+      this._isMobileUA ||
       window.matchMedia('(pointer: coarse)').matches ||
       'ontouchstart' in window ||
       (navigator.maxTouchPoints || 0) > 0;
@@ -25,6 +27,18 @@ export class GoaInput {
     this._bindKeyboard();
     this._bindTouch();
     this.syncTouchVisibility();
+
+    // Activate touch controls automatically on the very first screen touch anywhere
+    window.addEventListener(
+      'touchstart',
+      () => {
+        if (!this.isMobileTouch) {
+          this.isMobileTouch = true;
+          this.syncTouchVisibility();
+        }
+      },
+      { passive: true }
+    );
   }
 
   setPlaying(isPlaying) {
@@ -55,8 +69,8 @@ export class GoaInput {
   }
 
   _handleKeyDown(code, repeat = false) {
-    // Hide mobile touch overlay only when physical desktop keyboard keys are actively pressed
-    if (this.isMobileTouch && !repeat) {
+    // Hide mobile touch overlay only when physical desktop keyboard keys are actively pressed on non-mobile UAs
+    if (this.isMobileTouch && !this._isMobileUA && !repeat) {
       this.isMobileTouch = false;
       this.syncTouchVisibility();
     }
