@@ -1,6 +1,6 @@
 /**
  * Goa Ride — Central Configuration, Goa Tropical/Golden Palette,
- * 4 Playable Characters (Ananya, Maya, Rohan, Kabir),
+ * 2 Playable Rigged 3D Characters (Kabir & Maya),
  * 4 Vehicles (Royal Enfield Classic 350, Midnight 911 GT, Classic Vespa, Beach Jeep),
  * Quality Presets & Safe Storage.
  */
@@ -48,24 +48,24 @@ export const PALETTE = {
 };
 
 export const CHARACTER_ROSTER = {
-  ananya: {
-    id: 'ananya',
-    name: 'Ananya',
-    role: 'Modern Casual',
-    portrait: 'assets/char-ananya.png',
-    avatar: 'assets/avatar-ananya.png',
-    face: 'assets/face-ananya.png',
-    skin: 0xdca785,
-    top: 0xd6cab8,       // Beige linen button-up shirt
-    inner: 0xd6cab8,
-    pants: 0x3b638f,     // Classic blue denim jeans
-    shoes: 0xf2f0eb,
-    shoeAccent: 0xb68a5c,
-    hair: 0x412c20,
-    hairStyle: 'bob',
-    helmet: 0xf4b942,
-    sleeve: 'rolled',
-    build: 'slim'
+  kabir: {
+    id: 'kabir',
+    name: 'Kabir',
+    role: 'Casual Streetwear',
+    portrait: 'assets/char-kabir.png',
+    avatar: 'assets/avatar-kabir.png',
+    face: 'assets/face-kabir.png',
+    skin: 0xab7858,
+    top: 0x202327,       // Matte black bomber / casual tee
+    inner: 0x4b5142,
+    pants: 0x3c3e42,     // Charcoal denim / joggers
+    shoes: 0xc2c3be,
+    shoeAccent: 0x36393d,
+    hair: 0x1a1513,
+    hairStyle: 'fade',
+    helmet: 0x181a20,
+    sleeve: 'bomber',
+    build: 'athletic'
   },
   maya: {
     id: 'maya',
@@ -85,44 +85,6 @@ export const CHARACTER_ROSTER = {
     helmet: 0x24c8c4,
     sleeve: 'long',
     build: 'slim'
-  },
-  rohan: {
-    id: 'rohan',
-    name: 'Rohan',
-    role: 'Modern Casual',
-    portrait: 'assets/char-rohan.png',
-    avatar: 'assets/avatar-rohan.png',
-    face: 'assets/face-rohan.png',
-    skin: 0xdba684,
-    top: 0x5c684c,       // Olive heathered t-shirt
-    inner: 0x5c684c,
-    pants: 0x8f7553,     // Khaki chinos
-    shoes: 0xdad4c8,
-    shoeAccent: 0x7b583d,
-    hair: 0x3a281d,
-    hairStyle: 'short',
-    helmet: 0x16422c,
-    sleeve: 'short',
-    build: 'athletic'
-  },
-  kabir: {
-    id: 'kabir',
-    name: 'Kabir',
-    role: 'Streetwear GT',
-    portrait: 'assets/char-kabir.png',
-    avatar: 'assets/avatar-kabir.png',
-    face: 'assets/face-kabir.png',
-    skin: 0xab7858,
-    top: 0x202327,       // Matte black bomber jacket
-    inner: 0x4b5142,     // Olive hoodie underneath
-    pants: 0x3c3e42,     // Charcoal cargo joggers
-    shoes: 0xc2c3be,
-    shoeAccent: 0x36393d,
-    hair: 0x1a1513,
-    hairStyle: 'fade',
-    helmet: 0x181a20,
-    sleeve: 'bomber',
-    build: 'athletic'
   }
 };
 

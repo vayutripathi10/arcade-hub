@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VEHICLE_SPECS, CHARACTER_ROSTER } from './config.js';
+import { loadRiggedCharacterAsset, RiggedCharacterController } from './character-rig.js';
+import {
+  createCoilSpring,
+  createBrakeAssembly,
+  createSculptedGTWing,
+  createContouredBucketSeat,
+  getSpeedoDialTexture
+} from './procedural-parts.js';
 
 /**
  * Goa Ride V7 Hybrid 3D Vehicles (GLTFLoader + AAA Procedural Fallbacks) & NFS Motion Physics:
@@ -117,9 +125,11 @@ export class GoaPlayerVehicle {
     this.headlightPoints = [];
     this.timeOfDay = 'golden';
 
-    // Hybrid GLB override registry (populated if optional .glb models exist)
+    // Hybrid GLB override registry (populated when external .glb vehicles or rigged characters exist)
     this.gltfLoader = new GLTFLoader();
-    this.glbOverrides = {}; // type -> { group, spinWheels: [], steerWheels: [] }
+    this.glbOverrides = {}; // type -> { group, spinWheels: [], steerWheels: [], steerNodes: [] }
+    this.riggedCharacterAssets = {}; // charId -> loaded asset
+    this.activeRiggedRiders = []; // [{ ctrl, pose }]
 
     this.enfieldGroup = this._buildRoyalEnfield();
     this.gt911Group = this._buildMidnight911();
@@ -138,18 +148,34 @@ export class GoaPlayerVehicle {
   }
 
   /**
-   * Checks assets/models/manifest.json for optional external GLB vehicle models
-   * (royal-enfield.glb, midnight-911.glb) without generating 404 console spam when absent.
+   * Checks assets/models/manifest.json for external GLB vehicles (e.g. vespa.glb)
+   * and rigged GLB characters (e.g. maya.glb) with zero 404 console spam when absent.
    */
   async _probeOptionalGlbManifest() {
     try {
       const resp = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
       if (!resp.ok) return;
       const manifest = await resp.json();
-      if (!manifest || !manifest.vehicles) return;
-      for (const [type, path] of Object.entries(manifest.vehicles)) {
-        if (VEHICLE_SPECS[type] && typeof path === 'string' && path.trim()) {
-          this.loadExternalVehicleGLB(type, path.trim());
+      if (!manifest) return;
+
+      if (manifest.vehicles && typeof manifest.vehicles === 'object') {
+        for (const [type, entry] of Object.entries(manifest.vehicles)) {
+          if (!VEHICLE_SPECS[type] || !entry) continue;
+          const url = typeof entry === 'string' ? entry.trim() : (entry.url || '').trim();
+          if (url) this.loadExternalVehicleGLB(type, entry);
+        }
+      }
+
+      if (manifest.characters && typeof manifest.characters === 'object') {
+        for (const [charId, cfg] of Object.entries(manifest.characters)) {
+          if (!CHARACTER_ROSTER[charId] || !cfg || !cfg.url) continue;
+          const asset = await loadRiggedCharacterAsset(cfg);
+          if (asset) {
+            this.riggedCharacterAssets[charId] = asset;
+            if (this.characterId === charId) {
+              this.setCharacter(this.characterId);
+            }
+          }
         }
       }
     } catch {
@@ -158,13 +184,41 @@ export class GoaPlayerVehicle {
   }
 
   /**
+   * Re-pivots a sub-mesh around its true bounding-box center so wheels & handlebars
+   * spin/steer around their actual axle/stem even if exported with origin at (0,0,0).
+   */
+  _wrapAtBoundingCenter(node) {
+    if (!node || !node.parent) return node;
+    const parent = node.parent;
+    node.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(node);
+    if (box.isEmpty()) return node;
+    const worldCenter = new THREE.Vector3();
+    box.getCenter(worldCenter);
+
+    const localCenter = parent.worldToLocal(worldCenter.clone());
+    const pivot = new THREE.Group();
+    pivot.name = `${node.name || 'part'}_pivot`;
+    pivot.position.copy(localCenter);
+    parent.add(pivot);
+
+    // Reparent node into pivot preserving world transform
+    pivot.attach(node);
+    return pivot;
+  }
+
+  /**
    * Loads an external GLB vehicle model via GLTFLoader, auto-centers via THREE.Box3,
    * snaps tire bottoms to y = 0, normalizes scale to VEHICLE_SPECS, enables shadows
-   * on high quality, boosts envMapIntensity = 1.35, and binds wheel nodes (/wheel|tire|rim/i).
+   * on high quality, boosts envMapIntensity = 1.35, re-pivots rotatable wheels and
+   * steerable handlebar/fork assemblies, and attaches rider saddle + headlight glow!
    */
-  loadExternalVehicleGLB(type, url) {
+  loadExternalVehicleGLB(type, entry) {
     const spec = VEHICLE_SPECS[type];
     if (!spec) return;
+    const cfg = typeof entry === 'string' ? { url: entry } : entry;
+    const url = (cfg.url || '').trim();
+    if (!url) return;
 
     this.gltfLoader.load(
       url,
@@ -173,12 +227,17 @@ export class GoaPlayerVehicle {
         const container = new THREE.Group();
         container.add(model);
 
+        if (typeof cfg.rotationY === 'number' && cfg.rotationY !== 0) {
+          model.rotation.y = cfg.rotationY;
+          model.updateMatrixWorld(true);
+        }
+
         // Normalize scale to VEHICLE_SPECS target length
         const rawBox = new THREE.Box3().setFromObject(model);
         const rawSize = new THREE.Vector3();
         rawBox.getSize(rawSize);
         const maxDim = Math.max(rawSize.x, rawSize.z, 0.001);
-        const scale = (spec.targetLength || 2.4) / maxDim;
+        const scale = (cfg.targetLength || spec.targetLength || 2.4) / maxDim;
         model.scale.setScalar(scale);
 
         // Auto-center X/Z and snap tire bottoms cleanly to y = 0
@@ -189,11 +248,14 @@ export class GoaPlayerVehicle {
         model.position.x -= center.x;
         model.position.z -= center.z;
         model.position.y -= normBox.min.y;
+        model.updateMatrixWorld(true);
 
-        const spinWheels = [];
-        const steerWheels = [];
-        const wheelRegex = /wheel|tire|rim/i;
-        const frontRegex = /front|fl|fr|_f\b/i;
+        const wheelRegex = /wheel|tire|tyre|rim/i;
+        const frontRegex = new RegExp(cfg.wheelFrontRegex || 'front|wheel_f|fl|fr|_f\\b', 'i');
+        const steerRegex = new RegExp(cfg.handlebarRegex || 'handlebar|steer|fork|headlight|mirror', 'i');
+
+        const rawWheelNodes = [];
+        const rawSteerNodes = [];
 
         model.traverse((node) => {
           if (node.isMesh) {
@@ -201,21 +263,70 @@ export class GoaPlayerVehicle {
             node.receiveShadow = this.highShadows;
             const mats = Array.isArray(node.material) ? node.material : [node.material];
             for (const m of mats) {
-              if (m && 'envMapIntensity' in m) {
-                m.envMapIntensity = 1.35;
-                m.needsUpdate = true;
-              }
+              if (!m) continue;
+              if ('envMapIntensity' in m) m.envMapIntensity = 1.35;
+              m.needsUpdate = true;
             }
           }
-          if (node.name && wheelRegex.test(node.name)) {
-            spinWheels.push(node);
-            if (frontRegex.test(node.name)) steerWheels.push(node);
+          if (!node.name) return;
+          if (wheelRegex.test(node.name)) {
+            rawWheelNodes.push(node);
+          } else if (steerRegex.test(node.name)) {
+            rawSteerNodes.push(node);
           }
         });
 
+        const spinWheels = [];
+        const steerWheels = [];
+        const steerNodes = [];
+
+        for (const wNode of rawWheelNodes) {
+          const isFront = frontRegex.test(wNode.name);
+          const spinPivot = this._wrapAtBoundingCenter(wNode);
+          spinWheels.push(spinPivot);
+          if (isFront) {
+            // Wrap front spin pivot inside a Y-axis steering pivot so wheel steers & spins cleanly!
+            const steerPivot = new THREE.Group();
+            steerPivot.name = `${wNode.name}_steerPivot`;
+            steerPivot.position.copy(spinPivot.position);
+            spinPivot.parent.add(steerPivot);
+            spinPivot.position.set(0, 0, 0);
+            steerPivot.add(spinPivot);
+            steerWheels.push(steerPivot);
+          }
+        }
+
+        for (const sNode of rawSteerNodes) {
+          // Avoid double-wrapping child of an already captured steer node
+          let p = sNode.parent;
+          let nested = false;
+          while (p) {
+            if (rawSteerNodes.includes(p)) {
+              nested = true;
+              break;
+            }
+            p = p.parent;
+          }
+          if (!nested) {
+            steerNodes.push(this._wrapAtBoundingCenter(sNode));
+          }
+        }
+
+        // Add subtle grounded ambient shadow + saddle rider anchor for external GLB
+        container.add(this._makeUnderShadow(spec.isMoto ? 1.05 : 2.1, (cfg.targetLength || spec.targetLength || 2.2) * 1.08));
+        const seatArr = Array.isArray(cfg.seatOffset) ? cfg.seatOffset : [0, 0.2, -0.3];
+        const glbRiderAnchor = new THREE.Group();
+        container.add(glbRiderAnchor);
+        this.riderAnchors[`${type}_glb`] = {
+          anchor: glbRiderAnchor,
+          pose: cfg.pose || (type === 'vespa' ? 'vespa' : spec.isMoto ? 'moto' : 'car'),
+          offset: new THREE.Vector3(seatArr[0] || 0, seatArr[1] || 0, seatArr[2] || 0)
+        };
+
         container.visible = this.type === type;
         this.leanPivot.add(container);
-        this.glbOverrides[type] = { group: container, spinWheels, steerWheels };
+        this.glbOverrides[type] = { group: container, spinWheels, steerWheels, steerNodes };
+        this.setCharacter(this.characterId);
         this._syncVehicleVisibility();
       },
       undefined,
@@ -235,6 +346,8 @@ export class GoaPlayerVehicle {
         }
       });
     }
+    // Re-sync character rig (swaps cleanly between rigged high-detail GLB and lightweight mobile Low rig!)
+    this.setCharacter(this.characterId);
   }
 
   _syncVehicleVisibility() {
@@ -724,12 +837,25 @@ export class GoaPlayerVehicle {
     rearFender.position.set(0, 0.38, -0.78);
     g.add(rearFender);
 
+    // True parametric helical coil-over twin rear shocks + chain guard
+    const matShockBody = new THREE.MeshStandardMaterial({ color: 0x1e222a, metalness: 0.72, roughness: 0.3 });
     for (const side of [-1, 1]) {
-      const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.44, 10), this.matChrome);
+      const shock = createCoilSpring({
+        radius: 0.036,
+        height: 0.38,
+        turns: 8,
+        wireRadius: 0.007,
+        material: this.matChrome,
+        damperMaterial: matShockBody,
+        capMaterial: this.matChrome
+      });
       shock.position.set(side * 0.16, 0.62, -0.68);
       shock.rotation.x = 0.24;
       g.add(shock);
     }
+    const chainGuard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.56), matShockBody);
+    chainGuard.position.set(-0.145, 0.41, -0.52);
+    g.add(chainGuard);
 
     // Chrome peashooter exhaust + cyan Nitro flame
     const exhCurve = new THREE.CatmullRomCurve3([
@@ -796,6 +922,22 @@ export class GoaPlayerVehicle {
     this.enfieldSteer.add(frontW);
     this.enfieldWheels.push(frontW);
 
+    // Parametric slotted front brake disc + caliper on fork leg
+    const enfieldRotorMat = new THREE.MeshStandardMaterial({ color: 0xbec5cf, metalness: 0.9, roughness: 0.26 });
+    const enfieldCalMat = new THREE.MeshStandardMaterial({ color: 0x2a2e38, metalness: 0.75, roughness: 0.32 });
+    const fBrake = createBrakeAssembly({ outerRadius: 0.17, rotorMaterial: enfieldRotorMat, caliperMaterial: enfieldCalMat, side: 1 });
+    fBrake.position.set(0.088, -0.68, 0.29);
+    this.enfieldSteer.add(fBrake);
+
+    // Analog speedometer dial recessed into casquette top
+    const enfieldDial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.052, 16),
+      new THREE.MeshBasicMaterial({ map: getSpeedoDialTexture() })
+    );
+    enfieldDial.rotation.x = -Math.PI * 0.42;
+    enfieldDial.position.set(0, 0.095, 0.10);
+    this.enfieldSteer.add(enfieldDial);
+
     const casq = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.118, 0.20, 16), matGreen);
     casq.rotation.x = Math.PI / 2;
     casq.position.set(0, -0.02, 0.13);
@@ -838,7 +980,17 @@ export class GoaPlayerVehicle {
       const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.020, 14), this.matChrome);
       mirror.rotation.x = Math.PI / 2;
       mirror.position.set(side * 0.29, 0.31, -0.01);
-      this.enfieldSteer.add(grip, mStem, mirror);
+      // Chrome brake/clutch hand lever + braided cable curve
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.016), this.matChrome);
+      lever.position.set(side * 0.30, 0.058, -0.015);
+      lever.rotation.y = side * -0.18;
+      const cableCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.26, 0.05, -0.02),
+        new THREE.Vector3(side * 0.16, -0.06, 0.06),
+        new THREE.Vector3(side * 0.08, -0.22, 0.04)
+      ]);
+      const cable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 8, 0.0055, 5, false), matFrame);
+      this.enfieldSteer.add(grip, mStem, mirror, lever, cable);
     }
 
     const coneGeo = new THREE.ConeGeometry(1.9, 10.5, 14, 1, true);
@@ -1004,32 +1156,46 @@ export class GoaPlayerVehicle {
     g.add(gtPoint);
     this.headlightPoints.push(gtPoint);
 
-    // Pop-up ducktail rear wing + full-width glowing red LED brake lightbar
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 0.34), matPaint);
-    wing.position.set(0, 1.05, -2.02);
-    wing.rotation.x = 0.12;
-    for (const sx of [-0.46, 0.46]) {
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.16), matMatte);
-      strut.position.set(sx, 0.97, -1.96);
-      g.add(strut);
+    // Procedural Sculpted NACA Airfoil GT Wing + Twin Swan-Neck Pylons & Endplates
+    const gtWing = createSculptedGTWing({
+      width: 1.66,
+      paintMat: matPaint,
+      metalMat: this.matDarkAlloy,
+      endplateMat: matMatte
+    });
+    gtWing.position.set(0, 1.15, -2.04);
+    g.add(gtWing);
+
+    // Sculpted side intake ducts behind doors
+    for (const sx of [-0.94, 0.94]) {
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.44), matMatte);
+      intake.position.set(sx, 0.62, -0.68);
+      g.add(intake);
     }
-    g.add(wing);
 
     this.gt911BrakeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.1, 0.12) });
     const lightBar = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.085, 0.06), this.gt911BrakeMat);
     lightBar.position.set(0, 0.78, -2.23);
     g.add(lightBar);
 
-    const diff = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.22, 0.1), matMatte);
-    diff.position.set(0, 0.36, -2.22);
+    // Aerodynamic 4-fin rear diffuser + Quad brushed-titanium exhaust tips
+    const diff = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.22, 0.14), matMatte);
+    diff.position.set(0, 0.35, -2.21);
     g.add(diff);
+    for (const fx of [-0.62, -0.22, 0.22, 0.62]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.22, 0.24), matMatte);
+      fin.position.set(fx, 0.32, -2.25);
+      g.add(fin);
+    }
 
     this.gt911Flames = [];
     for (const ex of [-0.54, 0.54]) {
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.16, 12), this.matChrome);
-      tip.rotation.x = Math.PI / 2;
-      tip.position.set(ex, 0.34, -2.28);
-      g.add(tip);
+      for (const pairOff of [-0.085, 0.085]) {
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.18, 12), this.matChrome);
+        tip.rotation.x = Math.PI / 2;
+        tip.position.set(ex + pairOff, 0.33, -2.29);
+        g.add(tip);
+      }
 
       const fl = new THREE.Mesh(
         new THREE.ConeGeometry(0.18, 1.5, 10),
@@ -1126,6 +1292,34 @@ export class GoaPlayerVehicle {
     floor.castShadow = true;
     g.add(floor);
 
+    // Parametric ribbed rubber floorboard runner rails + center tunnel mat + metal foot brake pedal
+    const matRubber = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.88, metalness: 0.04 });
+    const tunnelMat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.028, 0.62), matRubber);
+    tunnelMat.position.set(0, 0.312, 0.03);
+    g.add(tunnelMat);
+    for (const rx of [-0.18, -0.11, 0.11, 0.18]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.56), matRubber);
+      rail.position.set(rx, 0.308, 0.04);
+      const chromeBead = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.022, 0.58), this.matChrome);
+      chromeBead.position.set(rx, 0.308, 0.04);
+      g.add(rail, chromeBead);
+    }
+    const brakePedal = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, 0.085), matRubber);
+    brakePedal.position.set(-0.15, 0.34, 0.22);
+    brakePedal.rotation.x = 0.25;
+    g.add(brakePedal);
+
+    // Undercarriage engine block + chrome center kickstand
+    const vespaEngine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.36), this.matDarkAlloy);
+    vespaEngine.position.set(0.06, 0.32, -0.46);
+    const kickstandCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.13, 0.22, -0.18),
+      new THREE.Vector3(-0.14, 0.14, -0.34),
+      new THREE.Vector3(0.14, 0.14, -0.34),
+      new THREE.Vector3(0.13, 0.22, -0.18)
+    ]);
+    g.add(vespaEngine, new THREE.Mesh(new THREE.TubeGeometry(kickstandCurve, 10, 0.011, 6, false), this.matChrome));
+
     const cowlPts = [
       new THREE.Vector2(0.01, -0.50),
       new THREE.Vector2(0.14, -0.42),
@@ -1157,6 +1351,14 @@ export class GoaPlayerVehicle {
         new THREE.Vector3(s * 0.22, 0.59, -0.15)
       ]);
       g.add(new THREE.Mesh(new THREE.TubeGeometry(trimCurve, 12, 0.012, 6, false), this.matChrome));
+
+      // 4 sculpted horizontal chrome air-intake louvers on each side cowl
+      for (let lv = 0; lv < 4; lv++) {
+        const louver = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.20 - lv * 0.018, 4, 6), this.matChrome);
+        louver.rotation.x = Math.PI / 2;
+        louver.position.set(s * (0.285 - lv * 0.006), 0.49 - lv * 0.032, -0.62);
+        g.add(louver);
+      }
     }
 
     const shieldShape = new THREE.Shape();
@@ -1185,9 +1387,16 @@ export class GoaPlayerVehicle {
     const horncast = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.48, 6, 12), matCream);
     horncast.position.set(0, 0.68, 0.48);
     horncast.rotation.x = -0.18;
-    g.add(horncast);
+    // Chrome vintage horn grille medallion on lower leg-shield nose
+    const hornRing = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.011, 8, 16), this.matChrome);
+    hornRing.position.set(0, 0.48, 0.525);
+    hornRing.rotation.x = -0.18;
+    const hornCore = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.02, 14), this.matDarkAlloy);
+    hornCore.rotation.x = Math.PI / 2 - 0.18;
+    hornCore.position.set(0, 0.48, 0.515);
+    g.add(horncast, hornRing, hornCore);
 
-    // Twin split stitched brown leather saddles + rear-mounted spare tire on chrome rack (matching vehicle-vespa.png!)
+    // Twin split stitched brown leather saddles + chrome rivets + grab rail + rear spare wheel
     const riderSaddle = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.22, 6, 12), matSeat);
     riderSaddle.rotation.x = Math.PI / 2;
     riderSaddle.scale.set(1.12, 0.62, 1.0);
@@ -1200,6 +1409,23 @@ export class GoaPlayerVehicle {
     pillionSaddle.position.set(0, 0.84, -0.68);
     pillionSaddle.castShadow = true;
     g.add(riderSaddle, pillionSaddle);
+
+    // Chrome leather-seat rivet studs & passenger grab-handle loop
+    const rivetGeo = new THREE.SphereGeometry(0.009, 6, 6);
+    for (const s of [-1, 1]) {
+      for (const rz of [-0.42, -0.30, -0.18]) {
+        const rv = new THREE.Mesh(rivetGeo, this.matChrome);
+        rv.position.set(s * 0.175, 0.81, rz);
+        g.add(rv);
+      }
+    }
+    const grabCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.14, 0.82, -0.45),
+      new THREE.Vector3(-0.13, 0.90, -0.50),
+      new THREE.Vector3(0.13, 0.90, -0.50),
+      new THREE.Vector3(0.14, 0.82, -0.45)
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(grabCurve, 10, 0.011, 6, false), this.matDarkAlloy));
 
     const rackCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.16, 0.72, -0.84),
@@ -1248,7 +1474,18 @@ export class GoaPlayerVehicle {
     const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.78, 10), this.matChrome);
     fork.position.set(0, -0.36, 0.08);
     fork.rotation.x = -0.22;
-    this.vespaSteer.add(fork);
+    // Parametric helical front trailing-link suspension spring beside fork
+    const frontSpring = createCoilSpring({
+      radius: 0.028,
+      height: 0.22,
+      turns: 6,
+      wireRadius: 0.006,
+      material: this.matChrome,
+      damperMaterial: this.matDarkAlloy
+    });
+    frontSpring.position.set(0.085, -0.56, 0.18);
+    frontSpring.rotation.x = -0.18;
+    this.vespaSteer.add(fork, frontSpring);
 
     const mudguard = new THREE.Mesh(
       new THREE.CylinderGeometry(0.33, 0.33, 0.19, 16, 1, true, Math.PI * 0.22, Math.PI * 0.66),
@@ -1257,7 +1494,19 @@ export class GoaPlayerVehicle {
     mudguard.rotation.z = Math.PI / 2;
     mudguard.position.set(0, -0.75, 0.2);
     mudguard.castShadow = true;
-    this.vespaSteer.add(mudguard);
+    // Chrome fender crest fin + sweeping chrome mudguard bumper bar
+    const crestFin = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.12, 4, 8), this.matChrome);
+    crestFin.rotation.x = Math.PI / 2 + 0.38;
+    crestFin.position.set(0, -0.42, 0.35);
+    const guardCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.11, -0.66, 0.04),
+      new THREE.Vector3(-0.12, -0.58, 0.44),
+      new THREE.Vector3(0.0, -0.55, 0.55),
+      new THREE.Vector3(0.12, -0.58, 0.44),
+      new THREE.Vector3(0.11, -0.66, 0.04)
+    ]);
+    const mudBumper = new THREE.Mesh(new THREE.TubeGeometry(guardCurve, 14, 0.009, 6, false), this.matChrome);
+    this.vespaSteer.add(mudguard, crestFin, mudBumper);
 
     const frontW = this._makeSpokedAlloyWheel(0.29, 0.155, { whitewall: true });
     frontW.position.set(0, -0.75, 0.2);
@@ -1267,7 +1516,14 @@ export class GoaPlayerVehicle {
     const headset = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), matPaint);
     headset.scale.set(1.5, 0.6, 0.88);
     headset.position.set(0, 0.05, 0.02);
-    this.vespaSteer.add(headset);
+    // Analog speedometer dial recessed into Vespa headset top
+    const vespaDial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.048, 16),
+      new THREE.MeshBasicMaterial({ map: getSpeedoDialTexture() })
+    );
+    vespaDial.rotation.x = -Math.PI * 0.45;
+    vespaDial.position.set(0, 0.142, -0.01);
+    this.vespaSteer.add(headset, vespaDial);
 
     const barCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.36, 0.04, -0.05),
@@ -1277,14 +1533,21 @@ export class GoaPlayerVehicle {
     ]);
     this.vespaSteer.add(new THREE.Mesh(new THREE.TubeGeometry(barCurve, 12, 0.018, 8, false), this.matChrome));
 
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0x8e908a, roughness: 0.82 });
     for (const s of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.12, 10), gripMat);
+      grip.rotation.z = Math.PI / 2;
+      grip.position.set(s * 0.31, 0.045, -0.038);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.011, 0.015), this.matChrome);
+      lever.position.set(s * 0.28, 0.036, 0.01);
+      lever.rotation.y = s * -0.18;
       const mStem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6), this.matChrome);
       mStem.position.set(s * 0.25, 0.2, 0.04);
       mStem.rotation.z = s * -0.28;
       const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.025, 14), this.matChrome);
       mirror.rotation.x = Math.PI / 2;
       mirror.position.set(s * 0.31, 0.31, 0.05);
-      this.vespaSteer.add(mStem, mirror);
+      this.vespaSteer.add(grip, lever, mStem, mirror);
     }
 
     const screen = new THREE.Mesh(
@@ -1406,6 +1669,18 @@ export class GoaPlayerVehicle {
     const winchDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.34, 10), this.matChrome);
     winchDrum.rotation.z = Math.PI / 2;
     winchDrum.position.set(0, 0.64, 1.76);
+    // Tow D-ring shackles + tubular steel rock-slider side steps
+    for (const sx of [-0.52, 0.52]) {
+      const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.013, 6, 12), this.matDarkAlloy);
+      shackle.position.set(sx, 0.50, 1.88);
+      g.add(shackle);
+    }
+    for (const sx of [-0.96, 0.96]) {
+      const slider = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.38, 8), matTrim);
+      slider.rotation.x = Math.PI / 2;
+      slider.position.set(sx, 0.42, 0.0);
+      g.add(slider);
+    }
     g.add(bumper, bullBar, winchDrum);
 
     const dash = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.28, 0.32), matTrim);
@@ -1425,6 +1700,18 @@ export class GoaPlayerVehicle {
     const ws = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.54, 0.04), this.matGlass);
     ws.position.set(0, 1.44, 0.46);
     ws.rotation.x = -0.22;
+    // Windshield wiper blades + A-pillar side mirrors
+    for (const wx of [-0.36, 0.24]) {
+      const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.018, 0.022), matTrim);
+      wiper.position.set(wx, 1.24, 0.52);
+      wiper.rotation.z = 0.18;
+      g.add(wiper);
+    }
+    for (const sx of [-0.88, 0.88]) {
+      const mBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.15, 0.05), matTrim);
+      mBox.position.set(sx, 1.32, 0.48);
+      g.add(mBox);
+    }
     g.add(ws);
 
     for (const rx of [-0.76, 0.76]) {
@@ -1451,10 +1738,26 @@ export class GoaPlayerVehicle {
     surf.castShadow = true;
     g.add(surf);
 
+    // Procedural contoured bolstered bucket seats with headrests + 4 lifted off-road helical coil springs
     for (const sx of [-0.42, 0.42]) {
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.56, 0.44), matSeat);
-      seat.position.set(sx, 1.08, -0.25);
-      g.add(seat);
+      const bucket = createContouredBucketSeat({ leatherMat: matSeat, frameMat: this.matChrome });
+      bucket.position.set(sx, 0.78, -0.22);
+      g.add(bucket);
+    }
+    const jeepSpringMat = new THREE.MeshStandardMaterial({ color: 0xe63946, metalness: 0.45, roughness: 0.35 });
+    for (const wx of [-0.72, 0.72]) {
+      for (const wz of [-1.04, 1.04]) {
+        const coil = createCoilSpring({
+          radius: 0.055,
+          height: 0.32,
+          turns: 6,
+          wireRadius: 0.011,
+          material: jeepSpringMat,
+          damperMaterial: this.matDarkAlloy
+        });
+        coil.position.set(wx, 0.62, wz);
+        g.add(coil);
+      }
     }
 
     this.jeepWheels = [];
@@ -1698,14 +2001,36 @@ export class GoaPlayerVehicle {
     this.characterId = CHARACTER_ROSTER[charId] ? charId : 'kabir';
     const charSpec = CHARACTER_ROSTER[this.characterId];
     this.riderHelmets = [];
+    this.activeRiggedRiders = [];
+
+    const riggedAsset = this.riggedCharacterAssets[this.characterId];
+    const useRiggedGlb = Boolean(riggedAsset && (this.highShadows || !riggedAsset.config?.highQualityOnly));
+
     for (const key of Object.keys(this.riderAnchors)) {
       const entry = this.riderAnchors[key];
       while (entry.anchor.children.length > 0) {
         entry.anchor.remove(entry.anchor.children[0]);
       }
-      const rider = this._buildCharacterRider(charSpec, entry.pose);
-      rider.position.copy(entry.offset);
-      entry.anchor.add(rider);
+
+      if (useRiggedGlb) {
+        const ctrl = new RiggedCharacterController(riggedAsset, { highShadows: this.highShadows });
+        const glbOffset = entry.offset.clone();
+        // Fine-tune seated saddle alignment for rigged skeletons (Kabir & Maya)
+        if (entry.pose === 'vespa') {
+          glbOffset.y = Math.max(0.16, entry.offset.y - 0.02);
+          glbOffset.z -= 0.09;
+        } else if (entry.pose === 'enfield' || entry.pose === 'moto') {
+          glbOffset.set(0, 0.22, -0.26);
+        }
+        ctrl.root.position.copy(glbOffset);
+        ctrl.updateSeatedPose(entry.pose, 0, 0, 0);
+        entry.anchor.add(ctrl.root);
+        this.activeRiggedRiders.push({ ctrl, pose: entry.pose });
+      } else {
+        const rider = this._buildCharacterRider(charSpec, entry.pose);
+        rider.position.copy(entry.offset);
+        entry.anchor.add(rider);
+      }
     }
   }
 
@@ -1936,11 +2261,19 @@ export class GoaPlayerVehicle {
     for (const w of this.vespaWheels) w.rotation.x = this.wheelSpin;
     for (const w of this.jeepWheels) w.rotation.x = this.wheelSpin;
 
-    // Sync any active external GLB vehicle wheel nodes
+    // Animate live rigged GLB player skeleton seated on vehicle (head look + corner lean + handlebar grip)
+    for (const rr of this.activeRiggedRiders) {
+      rr.ctrl.updateSeatedPose(rr.pose, this.steerVisual, this.leanAngle, elapsed);
+    }
+
+    // Sync any active external GLB vehicle wheel & steerable handlebar nodes
     const ov = this.glbOverrides[this.type];
     if (ov) {
       for (const w of ov.spinWheels) w.rotation.x = this.wheelSpin;
       for (const w of ov.steerWheels) w.rotation.y = this.steerVisual * 0.72;
+      if (ov.steerNodes) {
+        for (const s of ov.steerNodes) s.rotation.y = this.steerVisual * 0.65;
+      }
     }
   }
 

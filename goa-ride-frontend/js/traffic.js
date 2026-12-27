@@ -271,22 +271,46 @@ export class GoaTraffic {
     return mesh;
   }
 
-  _makeWheel(radius, width, dual = false) {
+  _makeWheel(radius, width, dual = false, whitewall = false) {
     const wg = new THREE.Group();
+    const halfW = width * 0.5;
+    const innerR = radius * 0.60;
+    const pts = [
+      new THREE.Vector2(innerR, -halfW * 0.85),
+      new THREE.Vector2(radius * 0.88, -halfW),
+      new THREE.Vector2(radius, -halfW * 0.55),
+      new THREE.Vector2(radius, halfW * 0.55),
+      new THREE.Vector2(radius * 0.88, halfW),
+      new THREE.Vector2(innerR, halfW * 0.85)
+    ];
+    const tireGeo = new THREE.LatheGeometry(pts, 18);
+    tireGeo.rotateZ(Math.PI / 2);
+
     const buildSingle = (xOff) => {
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 16), this.matTire);
-      t.rotation.z = Math.PI / 2;
+      const t = new THREE.Mesh(tireGeo, this.matTire);
       t.position.x = xOff;
       t.castShadow = true;
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.015, 12), this.matChrome);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(innerR, innerR, width * 0.86, 14), this.matChrome);
       rim.rotation.z = Math.PI / 2;
       rim.position.x = xOff;
-      wg.add(t, rim);
-      const spGeo = new THREE.BoxGeometry(width + 0.022, radius * 1.06, radius * 0.13);
-      for (let s = 0; s < 4; s++) {
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, width + 0.025, 10), this.matChrome);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.x = xOff;
+      wg.add(t, rim, hub);
+      if (whitewall) {
+        const wwMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.72 });
+        for (const s of [-1, 1]) {
+          const ww = new THREE.Mesh(new THREE.RingGeometry(innerR * 1.02, radius * 0.82, 16), wwMat);
+          ww.position.set(xOff + s * (halfW + 0.004), 0, 0);
+          ww.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
+          wg.add(ww);
+        }
+      }
+      const spGeo = new THREE.BoxGeometry(width * 0.92, innerR * 1.82, radius * 0.11);
+      for (let s = 0; s < 5; s++) {
         const sp = new THREE.Mesh(spGeo, this.matChrome);
         sp.position.x = xOff;
-        sp.rotation.x = (s / 4) * Math.PI;
+        sp.rotation.x = (s / 5) * Math.PI;
         wg.add(sp);
       }
     };
@@ -385,8 +409,38 @@ export class GoaTraffic {
       sideW.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
       const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.08), this.matChrome);
       mirror.position.set(sx * 1.26, 1.05, 0.56);
-      bodyGroup.add(sideW, mirror);
+      // Chrome belt-line trim strip + front/rear door handles
+      const beltTrim = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.032, 3.2), this.matChrome);
+      beltTrim.position.set(sx * 1.15, 0.86, 0.02);
+      for (const hz of [0.18, -0.58]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.14), this.matChrome);
+        handle.position.set(sx * 1.16, 0.90, hz);
+        bodyGroup.add(handle);
+      }
+      bodyGroup.add(sideW, mirror, beltTrim);
     }
+
+    // Chrome hood centerline ornament + twin windshield wipers + chrome roof luggage carrier + exhaust pipe
+    const hoodCrest = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.86), this.matChrome);
+    hoodCrest.position.set(0, 1.01, 1.38);
+    for (const wx of [-0.28, 0.24]) {
+      const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.018, 0.02), rubberMat);
+      wiper.position.set(wx, 1.03, 0.86);
+      wiper.rotation.z = 0.22;
+      bodyGroup.add(wiper);
+    }
+    const rackPts = [
+      new THREE.Vector3(-0.56, 1.62, -0.82),
+      new THREE.Vector3(-0.56, 1.68, -0.22),
+      new THREE.Vector3(0.56, 1.68, -0.22),
+      new THREE.Vector3(0.56, 1.62, -0.82),
+      new THREE.Vector3(-0.56, 1.62, -0.82)
+    ];
+    const roofRack = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rackPts), 16, 0.016, 6, false), this.matChrome);
+    const tailPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.34, 8), this.matChrome);
+    tailPipe.rotation.x = Math.PI / 2;
+    tailPipe.position.set(-0.56, 0.26, -1.96);
+    bodyGroup.add(hoodCrest, roofRack, tailPipe);
 
     // Iconic Ambassador Chrome Front Grille with Horizontal Yellow Center Bar!
     const grilleBg = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.28, 0.06), rubberMat);
@@ -523,23 +577,46 @@ export class GoaTraffic {
         bodyGroup.add(pil);
       }
 
-      // Swept-forward modern coach mirrors
-      const mArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.28), pearlMat);
-      mArm.position.set(sx * 1.08, 2.20, 3.20);
-      const mHead = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, 0.14), blackMask);
-      mHead.position.set(sx * 1.18, 2.04, 3.30);
+      // Swept-forward tubular exterior coach mirrors (TubeGeometry arms!)
+      const mCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx * 0.96, 2.28, 3.04),
+        new THREE.Vector3(sx * 1.12, 2.34, 3.24),
+        new THREE.Vector3(sx * 1.18, 2.22, 3.34)
+      ]);
+      const mArm = new THREE.Mesh(new THREE.TubeGeometry(mCurve, 8, 0.024, 6, false), pearlMat);
+      const mHead = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.15), blackMask);
+      mHead.position.set(sx * 1.18, 2.04, 3.34);
       bodyGroup.add(mArm, mHead);
     }
 
-    // Panoramic dark front windshield + roof AC unit + slatted chrome front grille
+    // Panoramic dark front windshield + twin bus wipers + roof AC pod with louver vents + roof LED markers
     const frontWS = new THREE.Mesh(new THREE.PlaneGeometry(2.10, 1.24), this.matGlass);
     frontWS.position.set(0, 1.94, 3.32);
     frontWS.rotation.x = -0.10;
-    const roofAC = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.20, 2.35), pearlMat);
+    for (const wx of [-0.46, 0.46]) {
+      const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.025, 0.025), blackMask);
+      wiper.position.set(wx, 1.38, 3.34);
+      wiper.rotation.z = wx < 0 ? 0.16 : -0.16;
+      bodyGroup.add(wiper);
+    }
+    const roofAC = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.22, 2.45), pearlMat);
     roofAC.position.set(0, 2.78, -0.35);
+    for (let az = -1.2; az <= 0.6; az += 0.45) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.08, 0.24), blackMask);
+      vent.position.set(0, 2.80, az);
+      bodyGroup.add(vent);
+    }
+    const markerMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.4, 0.2) });
+    for (const mx of [-0.92, 0.92]) {
+      const mk = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), markerMat);
+      mk.position.set(mx, 2.66, 3.16);
+      bodyGroup.add(mk);
+    }
     const grilleBg = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.30, 0.06), blackMask);
     grilleBg.position.set(0, 0.92, 3.32);
-    bodyGroup.add(frontWS, roofAC, grilleBg);
+    const frontChromeBar = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.08, 0.12), this.matChrome);
+    frontChromeBar.position.set(0, 0.56, 3.32);
+    bodyGroup.add(frontWS, roofAC, grilleBg, frontChromeBar);
     for (let gy = -0.08; gy <= 0.08; gy += 0.08) {
       const slat = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.028, 0.08), this.matChrome);
       slat.position.set(0, 0.92 + gy, 3.33);
@@ -601,46 +678,102 @@ export class GoaTraffic {
 
     const wheels = [];
     for (const wz of [-0.60, 0.62]) {
-      const w = this._makeWheel(0.28, 0.15);
+      const w = this._makeWheel(0.28, 0.15, false, true);
       w.position.set(0, 0.28, wz);
       bodyGroup.add(w);
       wheels.push(w);
     }
 
+    const saddleMat = new THREE.MeshStandardMaterial({ color: 0x5c321d, roughness: 0.45 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.88 });
+
+    // Sculpted teardrop rear cowl + chrome side louvers + stitched brown leather saddle + rear rack + exhaust
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.46, 6, 12), bodyMat);
     body.rotation.x = Math.PI / 2;
     body.position.set(0, 0.54, -0.44);
     body.castShadow = true;
+    const saddle = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.38, 6, 10), saddleMat);
+    saddle.rotation.x = Math.PI / 2;
+    saddle.scale.set(1.06, 0.58, 1.0);
+    saddle.position.set(0, 0.82, -0.40);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.72), bodyMat);
     deck.position.set(0, 0.28, 0.04);
+    for (const rx of [-0.15, 0, 0.15]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.018, 0.54), rubberMat);
+      strip.position.set(rx, 0.32, 0.04);
+      bodyGroup.add(strip);
+    }
+    for (const s of [-1, 1]) {
+      for (let lv = 0; lv < 3; lv++) {
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.18), this.matChrome);
+        louver.position.set(s * 0.215, 0.55 - lv * 0.036, -0.52);
+        bodyGroup.add(louver);
+      }
+    }
     const shield = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.24, 0.66, 12, 1, false, -Math.PI * 0.44, Math.PI * 0.88),
       bodyMat
     );
     shield.position.set(0, 0.62, 0.36);
     shield.rotation.x = -0.2;
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.68, 8), this.matChrome);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, 1.04, 0.44);
+    // Front mudguard + chrome crest + chrome leg-shield trim
+    const mudguard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.31, 0.31, 0.17, 14, 1, true, Math.PI * 0.22, Math.PI * 0.62),
+      bodyMat
+    );
+    mudguard.rotation.z = Math.PI / 2;
+    mudguard.position.set(0, 0.28, 0.62);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.52, 8), this.matChrome);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(0.24, 0.26, -0.66);
+
+    const barCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.34, 1.03, 0.39),
+      new THREE.Vector3(-0.16, 1.05, 0.45),
+      new THREE.Vector3(0.16, 1.05, 0.45),
+      new THREE.Vector3(0.34, 1.03, 0.39)
+    ]);
+    const bar = new THREE.Mesh(new THREE.TubeGeometry(barCurve, 10, 0.016, 6, false), this.matChrome);
+    for (const s of [-1, 1]) {
+      const mStem = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.18, 6), this.matChrome);
+      mStem.position.set(s * 0.22, 1.16, 0.44);
+      mStem.rotation.z = s * -0.26;
+      const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.018, 10), this.matChrome);
+      mirror.rotation.x = Math.PI / 2;
+      mirror.position.set(s * 0.27, 1.25, 0.45);
+      bodyGroup.add(mStem, mirror);
+    }
+    const hlRing = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.07, 14), this.matChrome);
+    hlRing.rotation.x = Math.PI / 2;
+    hlRing.position.set(0, 1.02, 0.53);
     const hl = new THREE.Mesh(
       new THREE.CircleGeometry(0.095, 12),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.95, 1.4) })
     );
-    hl.position.set(0, 1.00, 0.60);
+    hl.position.set(0, 1.02, 0.568);
     const brakeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.1, 0.08) });
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.085, 0.06), brakeMat);
     tl.position.set(0, 0.62, -0.82);
-    bodyGroup.add(body, deck, shield, bar, hl, tl);
+    bodyGroup.add(body, saddle, deck, shield, mudguard, exhaust, bar, hlRing, hl, tl);
 
-    // Separate articulated AI rider group so on accident ONLY the other rider collapses onto the road!
+    // Separate articulated AI rider group with arms gripping handlebars (collapses on accident!)
     const riderGroup = new THREE.Group();
-    const torso = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.115, 0.46, 10),
-      new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.75 })
-    );
+    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.75 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2c3442, roughness: 0.78 });
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.115, 0.46, 10), shirtMat);
     torso.scale.set(1.05, 1.0, 0.68);
     torso.position.set(0, 1.15, -0.26);
-    torso.rotation.x = 0.12;
+    torso.rotation.x = 0.14;
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.44, 4, 8), shirtMat);
+      arm.position.set(s * 0.22, 1.16, 0.08);
+      arm.rotation.x = Math.PI * 0.42;
+      arm.rotation.z = s * 0.18;
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.42, 4, 8), pantsMat);
+      leg.position.set(s * 0.15, 0.64, -0.08);
+      leg.rotation.x = -0.35;
+      riderGroup.add(arm, leg);
+    }
     const face = new THREE.Mesh(
       new THREE.SphereGeometry(0.106, 10, 8),
       new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.6 })

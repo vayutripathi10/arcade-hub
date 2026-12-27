@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { CHARACTER_ROSTER, CHARACTER_IDS } from './config.js';
+import { loadRiggedCharacterAsset, RiggedCharacterController } from './character-rig.js';
 
 /**
  * Living Goa Streets V8 — Realistic 1/7.5 Adult-Proportion Articulated 3D Pedestrians:
@@ -14,16 +13,17 @@ import { CHARACTER_ROSTER, CHARACTER_IDS } from './config.js';
  *   knee flexion during stride, idle breathing at curbs, and smooth head turns toward oncoming traffic!
  */
 export class PedestrianSystem {
-  constructor(scene, world, textures) {
+  constructor(scene, world, textures, highQuality = true) {
     this.scene = scene;
     this.world = world;
     this.textures = textures;
+    this.highQuality = Boolean(highQuality);
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    this.gltfLoader = new GLTFLoader();
     this.peds = [];
-    this.mixers = [];
+    this.riggedControllers = [];
+    this.riggedEntries = []; // [{ asset, config }]
 
     this.fabricBump = this.textures ? this.textures.getFabricBumpMap() : null;
     this.denimBump = this.textures ? this.textures.getDenimBumpMap() : null;
@@ -48,44 +48,63 @@ export class PedestrianSystem {
       const resp = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
       if (!resp.ok) return;
       const manifest = await resp.json();
-      if (!manifest || !Array.isArray(manifest.pedestrians) || manifest.pedestrians.length === 0) return;
+      if (!manifest) return;
 
-      const loadedGltfs = [];
-      for (const url of manifest.pedestrians) {
-        try {
-          const gltf = await new Promise((res, rej) => this.gltfLoader.load(url, res, undefined, rej));
-          loadedGltfs.push(gltf);
-        } catch {
-          // Skip unavailable model cleanly
+      const entries = [];
+      if (manifest.characters && typeof manifest.characters === 'object') {
+        for (const cfg of Object.values(manifest.characters)) {
+          if (!cfg || !cfg.url) continue;
+          const asset = await loadRiggedCharacterAsset(cfg);
+          if (asset) entries.push({ asset, config: cfg });
         }
+      } else if (Array.isArray(manifest.pedestrians) && manifest.pedestrians.length > 0) {
+        const cfg = { url: manifest.pedestrians[0], targetHeight: 1.68, maxPedestrianInstances: 2, highQualityOnly: true };
+        const asset = await loadRiggedCharacterAsset(cfg);
+        if (asset) entries.push({ asset, config: cfg });
       }
-      if (loadedGltfs.length === 0) return;
 
-      this.peds.forEach((ped, idx) => {
-        const src = loadedGltfs[idx % loadedGltfs.length];
-        const cloned = SkeletonUtils.clone(src.scene);
-        const box = new THREE.Box3().setFromObject(cloned);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const scale = 1.74 / Math.max(size.y, 0.01);
-        cloned.scale.setScalar(scale);
-        cloned.updateMatrixWorld(true);
-        const nb = new THREE.Box3().setFromObject(cloned);
-        cloned.position.y -= nb.min.y;
-
-        if (ped.rigGroup) ped.rigGroup.visible = false;
-        ped.root.add(cloned);
-        if (src.animations && src.animations.length > 0) {
-          const mixer = new THREE.AnimationMixer(cloned);
-          const action = mixer.clipAction(src.animations[0]);
-          action.play();
-          ped.mixer = mixer;
-          this.mixers.push(mixer);
-        }
-      });
+      if (entries.length === 0) return;
+      this.riggedEntries = entries;
+      this._attachRiggedPedestrians();
     } catch {
       // Optional GLB manifest unavailable; realistic articulated procedural rigs remain active
     }
+  }
+
+  _attachRiggedPedestrians() {
+    if (!this.riggedEntries.length || !this.peds.length) return;
+    // Featured slots: index 0 (sidewalk near spawn) -> Kabir, index 16 (crosswalk on Baga Beach Rd) -> Maya
+    const featuredIndices = [0, 16, 1, 17].filter((idx) => idx < this.peds.length);
+    let slotCursor = 0;
+
+    for (const entry of this.riggedEntries) {
+      const allowRig = this.highQuality || !entry.config?.highQualityOnly;
+      const maxForEntry = Math.max(1, entry.config?.maxPedestrianInstances || 1);
+
+      for (let k = 0; k < maxForEntry && slotCursor < featuredIndices.length; k++) {
+        const ped = this.peds[featuredIndices[slotCursor++]];
+        if (!ped) continue;
+        if (allowRig) {
+          if (!ped.rigCtrl) {
+            const ctrl = new RiggedCharacterController(entry.asset, { highShadows: this.highQuality });
+            ped.root.add(ctrl.root);
+            ped.rigCtrl = ctrl;
+            this.riggedControllers.push(ctrl);
+          }
+          ped.rigCtrl.root.visible = true;
+          ped.rigCtrl.setShadowQuality(this.highQuality);
+          if (ped.rigGroup) ped.rigGroup.visible = false;
+        } else {
+          if (ped.rigCtrl) ped.rigCtrl.root.visible = false;
+          if (ped.rigGroup) ped.rigGroup.visible = true;
+        }
+      }
+    }
+  }
+
+  setQuality(highQuality) {
+    this.highQuality = Boolean(highQuality);
+    this._attachRiggedPedestrians();
   }
 
   _createPedMesh(idx) {
@@ -433,6 +452,13 @@ export class PedestrianSystem {
         p.root.rotation.y = Math.atan2(p.cw.right.x * p.dir, p.cw.right.z * p.dir);
       }
 
+      const prevYaw = p.prevYaw !== undefined ? p.prevYaw : p.root.rotation.y;
+      let yawDelta = p.root.rotation.y - prevYaw;
+      while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+      while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      const turnRate = yawDelta / Math.max(dt, 0.001);
+      p.prevYaw = p.root.rotation.y;
+
       // Smooth head turns toward oncoming traffic at zebra crossings or approaching vehicles (< 16m)
       let targetHeadYaw = 0;
       if (distToPlayer < 16) {
@@ -446,11 +472,28 @@ export class PedestrianSystem {
         targetHeadYaw = Math.sin(elapsed * 2.1 + i) * 0.85;
       }
       p.headLookYaw = THREE.MathUtils.lerp(p.headLookYaw, targetHeadYaw, 1 - Math.exp(-7 * dt));
-      if (p.headG) p.headG.rotation.y = p.headLookYaw;
 
-      if (p.mixer) {
-        p.mixer.update(dt * Math.max(0.15, actualMoveSpeed * 0.55));
+      // Update real rigged GLB skeleton (Idle / Walk / Run / Turn state machine) if active on this pedestrian
+      if (p.rigCtrl && p.rigCtrl.root.visible) {
+        p.rigCtrl.updateLocomotion(dt, elapsed, {
+          moveSpeed: actualMoveSpeed,
+          turnRate,
+          headLookYaw: p.headLookYaw,
+          isDangerDodge: dangerNear && actualMoveSpeed > 0.5
+        });
+        // Skip procedural bone loop when hidden procedural fallback is inactive
+        if (distToPlayer < 1.85 && p.bumpCooldown <= 0 && Math.abs(playerSpeed) > 3.0) {
+          p.bumpCooldown = 2.2;
+          p.waveTimer = 1.3;
+          const dx = playerPos.x - p.position.x;
+          const dz = playerPos.z - p.position.z;
+          const len = Math.max(0.01, Math.hypot(dx, dz));
+          bumpedResult = { normalX: dx / len, normalZ: dz / len };
+        }
+        continue;
       }
+
+      if (p.headG) p.headG.rotation.y = p.headLookYaw;
 
       // Realistic counter-swinging arms, slight pelvic sway & knee flexion during stride
       const isWalking = actualMoveSpeed > 0.2;

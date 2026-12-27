@@ -1,6 +1,54 @@
 {
-  "note": "Drop optional 360-degree .glb models in this folder and list them under vehicles/traffic/pedestrians to automatically swap over the sculpted procedural fallbacks with zero 404 console noise.",
+  "note": "Goa Rides 3D GLB Asset Manifest. Supports full PBR GLB vehicles (with auto wheel re-pivoting & steerable handlebars) and rigged GLB characters (Kabir & Maya with Idle/Walk/Run/Turn AnimationMixer state machine).",
+  "credits": [
+    {
+      "asset": "maya.glb (Teen Girl Rigged)",
+      "source": "https://grab3d.com/models/characters/teen-girl/",
+      "license": "CC0 1.0 Public Domain (No Attribution Required)"
+    },
+    {
+      "asset": "kabir.glb (Man in T-Shirt and Jeans Rigged)",
+      "source": "https://grab3d.com/models/characters/man-in-t-shirt/",
+      "license": "CC0 1.0 Public Domain (No Attribution Required)"
+    },
+    {
+      "asset": "vespa.glb (Optional — Retro Vespa Scooter)",
+      "author": "annaandrei",
+      "source": "https://sketchfab.com/3d-models/retro-vespa-scooter-d2841db11a87440b990a595c3a3f46d1",
+      "license": "CC BY 4.0 (Commercial Use Allowed with Attribution)"
+    }
+  ],
   "vehicles": {},
+  "optionalVehicleTemplates": {
+    "vespa": {
+      "url": "assets/models/vespa.glb",
+      "rotationY": 0,
+      "targetLength": 1.92,
+      "seatOffset": [0, 0.0, -0.26],
+      "pose": "vespa",
+      "wheelFrontRegex": "front|wheel_f|fl|tire_f",
+      "wheelRearRegex": "rear|back|wheel_r|rl|tire_r",
+      "handlebarRegex": "handlebar|steer|fork|headlight|mirror|bar"
+    }
+  },
+  "characters": {
+    "kabir": {
+      "url": "assets/models/kabir.glb",
+      "targetHeight": 1.74,
+      "rotationY": 0,
+      "maxPedestrianInstances": 1,
+      "highQualityOnly": true,
+      "clips": {}
+    },
+    "maya": {
+      "url": "assets/models/maya.glb",
+      "targetHeight": 1.66,
+      "rotationY": 0,
+      "maxPedestrianInstances": 1,
+      "highQualityOnly": true,
+      "clips": {}
+    }
+  },
   "traffic": {},
   "pedestrians": []
 }

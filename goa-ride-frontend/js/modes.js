@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from './config.js';
+import { createCoilSpring, createSculptedGTWing, createContouredBucketSeat } from './procedural-parts.js';
 
 /**
  * Goa Ride Game Mode Controller:
@@ -252,20 +253,22 @@ export class GoaModeManager {
       });
     }
 
-    // 4 Competitive AI Rivals (2 Racing Scooters + 2 Beach Buggies)
+    // 4 Competitive AI Rivals (2 Procedural Racing Scooters + 2 Procedural Beach Buggies)
     const rivalDefs = [
-      { name: 'Rohan (Scooter)', type: 'scooter', color: PALETTE.rivalColors[0], baseSpeed: 28.5, lane: -2.4 },
+      { name: 'Vikram (Scooter)', type: 'scooter', color: PALETTE.rivalColors[0], baseSpeed: 28.5, lane: -2.4 },
       { name: 'Maya (Buggy)', type: 'buggy', color: PALETTE.rivalColors[1], baseSpeed: 29.8, lane: 2.4 },
-      { name: 'Vikram (Scooter)', type: 'scooter', color: PALETTE.rivalColors[2], baseSpeed: 27.6, lane: -1.0 },
+      { name: 'Arjun (Scooter)', type: 'scooter', color: PALETTE.rivalColors[2], baseSpeed: 27.6, lane: -1.0 },
       { name: 'Zoya (Buggy)', type: 'buggy', color: PALETTE.rivalColors[3], baseSpeed: 30.4, lane: 1.0 }
     ];
 
     for (const def of rivalDefs) {
-      const mesh = this._createRivalMesh(def.type, def.color);
-      this.raceGroup.add(mesh);
+      const built = this._createRivalMesh(def.type, def.color);
+      this.raceGroup.add(built.root);
       this.rivals.push({
         ...def,
-        mesh,
+        mesh: built.root,
+        wheels: built.wheels,
+        wheelSpin: 0,
         progress: 0, // continuous lap progress (0 -> totalLaps)
         speed: def.baseSpeed,
         position: new THREE.Vector3(),
@@ -277,48 +280,208 @@ export class GoaModeManager {
 
   _createRivalMesh(type, hex) {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.2, flatShading: true });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1f1d24, roughness: 0.9 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfbf6ee, roughness: 0.6 });
+    const wheels = [];
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: hex,
+      metalness: 0.42,
+      roughness: 0.2,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.25
+    });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.72, metalness: 0.25 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xedf2f8, metalness: 0.92, roughness: 0.14 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.52 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfbf6ee, roughness: 0.55 });
+    const hlMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.1, 1.55) });
+    const tlMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.14, 0.12) });
+
+    const makeRivalWheel = (radius, width) => {
+      const wg = new THREE.Group();
+      const halfW = width * 0.5;
+      const innerR = radius * 0.6;
+      const pts = [
+        new THREE.Vector2(innerR, -halfW * 0.85),
+        new THREE.Vector2(radius * 0.88, -halfW),
+        new THREE.Vector2(radius, -halfW * 0.55),
+        new THREE.Vector2(radius, halfW * 0.55),
+        new THREE.Vector2(radius * 0.88, halfW),
+        new THREE.Vector2(innerR, halfW * 0.85)
+      ];
+      const tGeo = new THREE.LatheGeometry(pts, 16);
+      tGeo.rotateZ(Math.PI / 2);
+      wg.add(new THREE.Mesh(tGeo, darkMat));
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(innerR, innerR, width * 0.86, 12), chromeMat);
+      rim.rotation.z = Math.PI / 2;
+      wg.add(rim);
+      for (let s = 0; s < 5; s++) {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, innerR * 1.8, radius * 0.12), chromeMat);
+        sp.rotation.x = (s / 5) * Math.PI;
+        wg.add(sp);
+      }
+      return wg;
+    };
 
     if (type === 'buggy') {
-      const ch = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.58, 2.85), bodyMat);
-      ch.position.y = 0.65;
+      // Sculpted procedural off-road racing dune buggy (ExtrudeGeometry body + TubeGeometry rollcage + airfoil wing + coil springs!)
+      const prof = new THREE.Shape();
+      prof.moveTo(-1.42, 0.36);
+      prof.lineTo(1.52, 0.36);
+      prof.quadraticCurveTo(1.62, 0.62, 1.38, 0.78);
+      prof.lineTo(0.45, 0.94);
+      prof.lineTo(0.28, 0.72);
+      prof.lineTo(-0.78, 0.72);
+      prof.lineTo(-0.92, 0.98);
+      prof.lineTo(-1.48, 0.90);
+      prof.closePath();
+      const chGeo = new THREE.ExtrudeGeometry(prof, {
+        depth: 1.48,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 3
+      });
+      chGeo.translate(0, 0, -0.74);
+      chGeo.rotateY(-Math.PI / 2);
+      const ch = new THREE.Mesh(chGeo, bodyMat);
       ch.castShadow = true;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.56, 0.14), whiteMat);
-      bar.position.set(0, 1.25, -0.35);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.42), whiteMat);
-      wing.position.set(0, 1.38, -1.28);
-      g.add(ch, bar, wing);
-      for (const wx of [-0.88, 0.88]) {
-        for (const wz of [-0.95, 0.95]) {
-          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10), darkMat);
-          w.rotation.z = Math.PI / 2;
-          w.position.set(wx, 0.4, wz);
+      g.add(ch);
+
+      // Full tubular rollcage + roof rally light bar
+      for (const rx of [-0.66, 0.66]) {
+        const cage = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(rx, 0.88, 0.48),
+          new THREE.Vector3(rx, 1.56, 0.16),
+          new THREE.Vector3(rx, 1.56, -0.76),
+          new THREE.Vector3(rx, 0.88, -1.32)
+        ]);
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(cage, 14, 0.036, 6, false), darkMat));
+      }
+      const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 1.34, 8), darkMat);
+      topBar.rotation.z = Math.PI / 2;
+      topBar.position.set(0, 1.56, 0.16);
+      g.add(topBar);
+
+      // Sculpted NACA airfoil rear racing wing
+      const wing = createSculptedGTWing({ width: 1.52, paintMat: bodyMat, metalMat: darkMat, endplateMat: whiteMat });
+      wing.position.set(0, 1.44, -1.26);
+      g.add(wing);
+
+      // Contoured bucket seat + helmeted driver
+      const seat = createContouredBucketSeat({ leatherMat, frameMat: chromeMat });
+      seat.position.set(0, 0.62, -0.22);
+      g.add(seat);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), whiteMat);
+      helmet.position.set(0, 1.32, -0.18);
+      g.add(helmet);
+
+      // Headlights + rear lightbar + 4 helical coil springs + spoked tires
+      for (const hx of [-0.52, 0.52]) {
+        const hl = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), hlMat);
+        hl.position.set(hx, 0.66, 1.58);
+        g.add(hl);
+      }
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.09, 0.06), tlMat);
+      tl.position.set(0, 0.82, -1.52);
+      g.add(tl);
+
+      for (const wx of [-0.90, 0.90]) {
+        for (const wz of [-0.98, 1.02]) {
+          const w = makeRivalWheel(0.41, 0.30);
+          w.position.set(wx, 0.41, wz);
           g.add(w);
+          wheels.push(w);
+
+          const coil = createCoilSpring({
+            radius: 0.045,
+            height: 0.26,
+            turns: 5,
+            wireRadius: 0.009,
+            material: bodyMat,
+            damperMaterial: darkMat
+          });
+          coil.position.set(wx * 0.78, 0.60, wz);
+          g.add(coil);
         }
       }
     } else {
-      // Racing Scooter + helmeted rival
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 1.15), bodyMat);
-      body.position.set(0, 0.56, -0.15);
+      // Sculpted Procedural Sport Vespa Racing Scooter + Articulated Helmeted Racer!
+      const cowlPts = [
+        new THREE.Vector2(0.01, -0.46),
+        new THREE.Vector2(0.14, -0.38),
+        new THREE.Vector2(0.22, -0.18),
+        new THREE.Vector2(0.23, 0.06),
+        new THREE.Vector2(0.17, 0.32),
+        new THREE.Vector2(0.01, 0.46)
+      ];
+      const cowlGeo = new THREE.LatheGeometry(cowlPts, 16);
+      cowlGeo.rotateX(Math.PI / 2);
+      const body = new THREE.Mesh(cowlGeo, bodyMat);
+      body.position.set(0, 0.54, -0.46);
       body.castShadow = true;
-      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.12), bodyMat);
-      shield.position.set(0, 0.66, 0.5);
-      shield.rotation.x = -0.2;
-      const rider = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.5, 0.24), whiteMat);
-      rider.position.set(0, 1.2, -0.2);
-      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), bodyMat);
-      helmet.position.set(0, 1.62, -0.18);
-      g.add(body, shield, rider, helmet);
-      for (const wz of [-0.6, 0.62]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 10), darkMat);
-        w.rotation.z = Math.PI / 2;
-        w.position.set(0, 0.3, wz);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.74), bodyMat);
+      deck.position.set(0, 0.28, 0.04);
+      const saddle = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 6, 10), leatherMat);
+      saddle.rotation.x = Math.PI / 2;
+      saddle.scale.set(1.05, 0.58, 1.0);
+      saddle.position.set(0, 0.82, -0.38);
+
+      const shieldShape = new THREE.Shape();
+      shieldShape.moveTo(-0.23, 0);
+      shieldShape.quadraticCurveTo(-0.26, 0.40, -0.18, 0.76);
+      shieldShape.quadraticCurveTo(0, 0.82, 0.18, 0.76);
+      shieldShape.quadraticCurveTo(0.26, 0.40, 0.23, 0);
+      shieldShape.closePath();
+      const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 });
+      const shield = new THREE.Mesh(shieldGeo, bodyMat);
+      shield.position.set(0, 0.26, 0.42);
+      shield.rotation.x = -0.18;
+
+      const barCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.34, 1.03, 0.38),
+        new THREE.Vector3(-0.16, 1.05, 0.44),
+        new THREE.Vector3(0.16, 1.05, 0.44),
+        new THREE.Vector3(0.34, 1.03, 0.38)
+      ]);
+      const bar = new THREE.Mesh(new THREE.TubeGeometry(barCurve, 10, 0.016, 6, false), chromeMat);
+      const hl = new THREE.Mesh(new THREE.CircleGeometry(0.10, 12), hlMat);
+      hl.position.set(0, 1.03, 0.56);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.06), tlMat);
+      tl.position.set(0, 0.64, -0.92);
+      const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.56, 8), chromeMat);
+      exh.rotation.x = Math.PI / 2;
+      exh.position.set(0.24, 0.27, -0.70);
+
+      // Articulated helmeted racer leaning forward gripping the bars
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.12, 0.46, 10), whiteMat);
+      torso.scale.set(1.05, 1.0, 0.72);
+      torso.position.set(0, 1.14, -0.26);
+      torso.rotation.x = 0.22;
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), bodyMat);
+      helmet.position.set(0, 1.50, -0.16);
+      const visor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.154, 0.154, 0.075, 12, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
+        darkMat
+      );
+      visor.position.set(0, 1.50, -0.15);
+      for (const s of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.44, 4, 8), whiteMat);
+        arm.position.set(s * 0.22, 1.15, 0.08);
+        arm.rotation.x = Math.PI * 0.42;
+        arm.rotation.z = s * 0.18;
+        g.add(arm);
+      }
+
+      g.add(body, deck, saddle, shield, bar, hl, tl, exh, torso, helmet, visor);
+      for (const wz of [-0.60, 0.62]) {
+        const w = makeRivalWheel(0.29, 0.155);
+        w.position.set(0, 0.29, wz);
         g.add(w);
+        wheels.push(w);
       }
     }
-    return g;
+    return { root: g, wheels };
   }
 
   startMode(mode, vehicle, discoveredViewpoints = [], reverseRace = false) {
@@ -622,6 +785,10 @@ export class GoaModeManager {
           const rubberBand = THREE.MathUtils.clamp(gap * 18, -3.5, 4.5);
           r.speed = r.baseSpeed + rubberBand + Math.sin(elapsed * 1.4 + r.lane) * 1.4;
           r.progress += (r.speed * dt) / 980;
+          r.wheelSpin = (r.wheelSpin || 0) + (r.speed * dt) / (r.type === 'buggy' ? 0.41 : 0.29);
+          if (r.wheels) {
+            for (const w of r.wheels) w.rotation.x = r.wheelSpin;
+          }
           this._placeRival(r);
           if (r.progress >= this.totalLaps) {
             r.finished = true;

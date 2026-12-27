@@ -264,6 +264,7 @@ class GoaRideApp {
       this.engine.applyQuality(this.saved.quality);
       this.vehicle.setShadowQuality(this.saved.quality === 'high');
       this.traffic.setShadowQuality(this.saved.quality === 'high');
+      if (this.pedestrians) this.pedestrians.setQuality(this.saved.quality === 'high');
       if (this.engine.scene.fog && this.engine.scene.fog.density) {
         this.world.setFogDensity(this.engine.scene.fog.density);
       }
@@ -336,6 +337,7 @@ class GoaRideApp {
       this.engine.applyQuality(this.saved.quality);
       this.vehicle.setShadowQuality(this.saved.quality === 'high');
       this.traffic.setShadowQuality(this.saved.quality === 'high');
+      if (this.pedestrians) this.pedestrians.setQuality(this.saved.quality === 'high');
       if (this.engine.scene.fog && this.engine.scene.fog.density) {
         this.world.setFogDensity(this.engine.scene.fog.density);
       }
@@ -438,7 +440,7 @@ class GoaRideApp {
     if (this.modes) this.modes.dispose();
 
     this.world = new GoaWorld(this.engine.scene, this.textures, this.engine.sunDirection, valid);
-    this.pedestrians = new PedestrianSystem(this.engine.scene, this.world, this.textures);
+    this.pedestrians = new PedestrianSystem(this.engine.scene, this.world, this.textures, this.saved.quality === 'high');
     this.traffic = new GoaTraffic(this.engine.scene, this.world, this.textures, this.saved.quality === 'high');
     this.modes = new GoaModeManager(this.engine.scene, this.world);
     this.minimap = new GoaMiniMap(this.minimapCanvas, this.world.getMapData());
@@ -831,6 +833,7 @@ class GoaRideApp {
       // Main menu live Goa showcase orbit
       this.pedestrians.update(dt, this.elapsed, this.vehicle.position, 0);
       this.traffic.update(dt, this.vehicle.position, 0.5);
+      this.vehicle._syncTransform(this.elapsed);
       this.vehicle.updateCamera(this.engine.camera, 'menu', dt, this.elapsed);
     }
 
@@ -879,10 +882,10 @@ class GoaRideApp {
       avatarImgs[id] = im;
     }
 
-    // Start in Showroom 1: Royal Enfield 350 + Ananya
+    // Start in Showroom 1: Royal Enfield 350 + Maya
     this.saved.vehicle = 'enfield';
-    this.saved.character = 'ananya';
-    this.vehicle.setCharacter('ananya');
+    this.saved.character = 'maya';
+    this.vehicle.setCharacter('maya');
     this.vehicle.setVehicleType('enfield');
     this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
     this.menuOverlay.classList.add('hidden');
@@ -899,7 +902,7 @@ class GoaRideApp {
       ctx,
       recorder,
       avatarImgs,
-      caption: 'ROYAL ENFIELD CLASSIC 350 · ANANYA',
+      caption: 'ROYAL ENFIELD CLASSIC 350 · MAYA',
       subcaption: 'Goa Ride V7 · Golden Hour & Tilting Helmet'
     };
   }
@@ -936,7 +939,7 @@ class GoaRideApp {
     } else if (sc.stage === 1 && sc.t >= 5.6) {
       sc.stage = 2;
       this.saved.vehicle = 'enfield';
-      this.saved.character = 'ananya';
+      this.saved.character = 'maya';
       this.startGame('free', false);
       this.vehicle.resetTo(this.world.getSpawnTransform(0.015));
       sc.caption = 'ROYAL ENFIELD 350 · LIVE COASTAL RIDE';
