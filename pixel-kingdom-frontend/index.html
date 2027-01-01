@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Kingdom Quest | Arcade Hub</title>
+
+    <meta name="description" content="Run, jump, smash ? blocks, stomp enemies, and defeat the Lava Boss across 4 worlds in Pixel Kingdom Quest — a retro 8-bit & neon platformer at Arcade Hub!">
+    <meta name="keywords" content="mario style game, pixel kingdom quest, platformer, retro 8-bit game, browser game, arcade hub">
+    <link rel="icon" type="image/png" href="../favicon.png">
+
+    <meta property="og:title" content="Pixel Kingdom Quest | Arcade Hub">
+    <meta property="og:description" content="4 handcrafted worlds combining classic 8-bit meadows with underground neon caves, sky fortresses, and a Lava Boss!">
+    <meta property="og:image" content="https://arcadehubplay.com/pixel-kingdom-frontend/thumbnail.png">
+    <meta property="og:url" content="https://arcadehubplay.com/pixel-kingdom-frontend/">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-B8XQ759LPH"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-B8XQ759LPH');
+    </script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=ArcadeHub_PixelKingdom_V1">
+
+    <style id="adsense-compliance-styles">
+        body.show-info-overlay {
+            overflow: hidden !important;
+            height: 100dvh !important;
+        }
+        body.show-info-overlay > *:not(.game-info-overlay):not(script):not(style):not(link):not(ins):not(iframe) {
+            display: none !important;
+        }
+        .game-info-overlay {
+            display: none;
+            background: #090c16;
+            width: 100%;
+            height: 100dvh;
+            position: fixed;
+            inset: 0;
+            z-index: 999999;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            touch-action: pan-y !important;
+            font-family: 'Outfit', sans-serif;
+            color: rgba(255,255,255,0.8);
+            line-height: 1.65;
+            padding: 32px 20px;
+            box-sizing: border-box;
+        }
+        body.show-info-overlay .game-info-overlay {
+            display: block !important;
+        }
+        .game-info-container { max-width: 760px; margin: 0 auto; }
+        .brand-header {
+            text-align: center;
+            margin-bottom: 22px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 215, 0, 0.2);
+        }
+        .brand-header .brand-title {
+            color: #ffd700;
+            font-size: 1.25rem;
+            font-weight: 900;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin: 0 0 4px 0;
+        }
+        .brand-header .brand-sub {
+            color: rgba(255,255,255,0.45);
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .continue-btn-wrapper {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 28px;
+            position: sticky;
+            top: 12px;
+            z-index: 1000000;
+        }
+        .continue-game-btn {
+            background: linear-gradient(135deg, #ffd700, #ff6a00);
+            color: #090c16;
+            border: none;
+            padding: 15px 48px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            border-radius: 14px;
+            cursor: pointer;
+            box-shadow: 0 0 26px rgba(255, 215, 0, 0.5);
+            transition: all 0.2s ease;
+            letter-spacing: 1.5px;
+        }
+        .continue-game-btn:hover { transform: scale(1.04); }
+        .game-info-container h2 { color: #fff; font-size: 1.75rem; text-align: center; margin-bottom: 12px; }
+        .game-info-container h3 { color: #ffd700; font-size: 1.1rem; margin-top: 22px; margin-bottom: 8px; }
+        .game-info-container p, .game-info-container li { font-size: 0.92rem; margin-bottom: 8px; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 18px 0; }
+        .info-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 16px; }
+        @media (max-width: 768px) {
+            .info-grid { grid-template-columns: 1fr; }
+            .continue-game-btn { width: 100%; }
+        }
+    </style>
+</head>
+<body class="show-info-overlay">
+
+<!-- PRE-GAME INFO OVERLAY -->
+<div class="game-info-overlay" id="game-info-overlay">
+    <div class="game-info-container">
+        <div class="brand-header">
+            <p class="brand-title">🕹️ Arcade Hub</p>
+            <p class="brand-sub">Retro 8-Bit &amp; Neon Platformer</p>
+        </div>
+        <div class="continue-btn-wrapper">
+            <button class="continue-game-btn" onclick="continueToGame()">START QUEST &#x2794;</button>
+        </div>
+        <h2>Pixel Kingdom Quest</h2>
+        <p>Experience a full 4-world Mario-inspired adventure! Start in the sunny 8-bit Meadow Kingdom, descend into the glowing Neon Crystal Cavern, soar across Cyber Sky Platforms, and battle Ignis Rex in the Magma Boss Citadel.</p>
+        <div class="info-grid">
+            <div class="info-card">
+                <h3>🎮 Controls</h3>
+                <ul>
+                    <li><strong>Move:</strong> Arrow Keys (`←` `→`) or `A` / `D` (On-screen D-Pad on mobile)</li>
+                    <li><strong>Jump:</strong> `Space`, `W`, or `↑` (Hold for higher jumps!)</li>
+                    <li><strong>Fireball Power:</strong> `Shift`, `F`, or `X` when Fire Suit is active</li>
+                </ul>
+            </div>
+            <div class="info-card">
+                <h3>⭐ Power-Ups &amp; Secrets</h3>
+                <ul>
+                    <li><strong>Super Core (Mushroom):</strong> Grow big &amp; shatter brick blocks from below</li>
+                    <li><strong>Fire Flower:</strong> Launch bouncing plasma fireballs</li>
+                    <li><strong>Rainbow Star:</strong> Temporary invincibility &amp; speed dash</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+    <!-- TOP HUD BAR -->
+    <header class="header">
+        <div class="nav-left">
+            <button class="home-btn" id="hud-hub-btn">← Arcade Hub</button>
+        </div>
+        <div class="header-center">
+            <h1 class="game-title">🍄 Pixel Kingdom Quest</h1>
+            <span class="world-pill" id="ui-world-badge">WORLD 1-1: SUNNY MEADOW</span>
+        </div>
+        <div class="header-right">
+            <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+            <button id="btn-pause" class="icon-btn hidden" title="Pause [P]">⏸</button>
+            <button id="btn-fs" class="icon-btn" title="Toggle Fullscreen">⛶</button>
+        </div>
+    </header>
+
+    <!-- STATS BAR -->
+    <div class="stats-bar">
+        <div class="stat-item">SCORE: <span id="ui-score">0</span></div>
+        <div class="stat-item stat-coins">🪙 <span id="ui-coins">0</span></div>
+        <div class="stat-item stat-lives">❤️ <span id="ui-lives">3</span></div>
+        <div class="stat-item stat-power" id="ui-power-badge">SMALL</div>
+        <div class="stat-item stat-time">⏱️ <span id="ui-time">300</span></div>
+    </div>
+
+    <!-- MAIN GAME AREA (ZERO SCROLL) -->
+    <div class="game-wrapper" id="gameWrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- MAIN MENU / WORLD SELECT -->
+        <div id="mainMenu" class="menu-overlay">
+            <div class="menu-card-shell">
+                <div class="menu-top-row">
+                    <div>
+                        <h2 class="menu-heading">PIXEL KINGDOM QUEST</h2>
+                        <p class="menu-sub">Retro 8-Bit Meadows + Neon Caverns • Smash ? Blocks &amp; Stomp Critters!</p>
+                    </div>
+                    <div class="best-pill">🏆 Best: <span id="menu-best-score">0</span></div>
+                </div>
+
+                <div class="worlds-grid" id="worldsGrid">
+                    <button type="button" class="world-card" data-world="0">
+                        <span class="world-tag">WORLD 1-1</span>
+                        <strong>🌞 Sunny Meadow</strong>
+                        <small>Classic green hills, brick blocks, pipes &amp; flagpole</small>
+                    </button>
+                    <button type="button" class="world-card" data-world="1">
+                        <span class="world-tag">WORLD 2-1</span>
+                        <strong>💎 Neon Cavern</strong>
+                        <small>Underground crystal cave, shell kicking &amp; fireballs</small>
+                    </button>
+                    <button type="button" class="world-card" data-world="2">
+                        <span class="world-tag">WORLD 3-1</span>
+                        <strong>☁️ Cyber Skyway</strong>
+                        <small>Moving sky lifts, spring pads &amp; Rainbow Star dash</small>
+                    </button>
+                    <button type="button" class="world-card" data-world="3">
+                        <span class="world-tag">WORLD 4-1</span>
+                        <strong>🔥 Magma Boss</strong>
+                        <small>Obsidian citadel, lava pits &amp; Ignis Rex Dragon Boss</small>
+                    </button>
+                </div>
+
+                <div class="menu-actions-row">
+                    <button type="button" id="btn-start-adventure" class="play-btn">▶ START ADVENTURE (WORLD 1-1)</button>
+                </div>
+
+                <div class="controls-hint">
+                    ⌨️ <strong>[A/D]</strong> or <strong>[←/→]</strong> Move &bull; <strong>[SPACE / ↑]</strong> Jump (Hold for higher) &bull; <strong>[SHIFT / F]</strong> Fireball
+                </div>
+            </div>
+        </div>
+
+        <!-- PAUSE MENU -->
+        <div id="pauseMenu" class="menu-overlay hidden">
+            <div class="menu-card-shell compact-shell">
+                <h2 class="menu-heading">PAUSED</h2>
+                <p class="menu-sub">Catch your breath before the next jump</p>
+                <div class="menu-actions-row">
+                    <button type="button" id="btn-resume" class="play-btn">▶ RESUME</button>
+                    <button type="button" id="btn-restart-stage" class="secondary-btn">↻ RESTART STAGE</button>
+                    <button type="button" id="btn-quit" class="secondary-btn">WORLDS MENU</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- STAGE CLEAR / GAME OVER OVERLAY -->
+        <div id="endMenu" class="menu-overlay hidden">
+            <div class="menu-card-shell compact-shell">
+                <h2 id="end-title" class="menu-heading">STAGE CLEAR!</h2>
+                <p id="end-subtitle" class="menu-sub">You reached the Pixel Castle!</p>
+                <div class="end-stats-grid">
+                    <div class="end-stat-box">
+                        <span>SCORE</span>
+                        <strong id="end-score">0</strong>
+                    </div>
+                    <div class="end-stat-box">
+                        <span>BEST</span>
+                        <strong id="end-best">0</strong>
+                    </div>
+                    <div class="end-stat-box">
+                        <span>COINS</span>
+                        <strong id="end-coins">0</strong>
+                    </div>
+                </div>
+                <div class="menu-actions-row">
+                    <button type="button" id="btn-next-world" class="play-btn">NEXT WORLD ➔</button>
+                    <button type="button" id="btn-retry-world" class="play-btn hidden">↻ TRY AGAIN</button>
+                    <button type="button" id="btn-back-worlds" class="secondary-btn">WORLD SELECT</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ON-SCREEN ARCADE CONTROLS BAR (Great for Mobile/Tablet + Visible Status on Desktop) -->
+    <div class="touch-controls-bar" id="touchControlsBar">
+        <div class="dpad-group">
+            <button type="button" class="ctrl-btn dpad-btn" id="btn-left" aria-label="Move Left">◀</button>
+            <button type="button" class="ctrl-btn dpad-btn" id="btn-right" aria-label="Move Right">▶</button>
+        </div>
+        <div class="center-tip" id="bottom-tip-text">
+            Jump into <strong>?</strong> blocks from below! Stomp enemies for chains!
+        </div>
+        <div class="action-group">
+            <button type="button" class="ctrl-btn fire-btn" id="btn-fire" aria-label="Fireball">🔥 FIRE</button>
+            <button type="button" class="ctrl-btn jump-btn" id="btn-jump" aria-label="Jump">⬆ JUMP</button>
+        </div>
+    </div>
+
+    <script src="../shared/achievements.js"></script>
+    <script src="script.js?v=ArcadeHub_PixelKingdom_V1"></script>
+    <script>
+        (function() {
+            var gameId = 'pixel-kingdom';
+            if (localStorage.getItem('arcade_seen_' + gameId) === '1') {
+                continueToGame(true);
+            }
+        })();
+        function continueToGame(isReturning) {
+            var gameId = 'pixel-kingdom';
+            localStorage.setItem('arcade_seen_' + gameId, '1');
+            document.body.classList.remove('show-info-overlay');
+            window.dispatchEvent(new Event('resize'));
+            var overlay = document.getElementById('game-info-overlay');
+            if (overlay) overlay.style.display = 'none';
+        }
+    </script>
+</body>
+</html>

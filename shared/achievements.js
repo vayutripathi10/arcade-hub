@@ -219,7 +219,12 @@ class AchievementSystem {
             { id: 'ghat_hairpin_10', game: 'ghat', title: 'Hairpin King', desc: 'Conquer 10 Hairpin Bends in a single run', icon: '🏔️' },
             { id: 'ghat_combo_10', game: 'ghat', title: 'Tire Smoker', desc: 'Reach a x10 Drift Chain Multiplier in Neon Ghat Drift', icon: '🔥' },
             { id: 'ghat_near_miss_5', game: 'ghat', title: 'Horn OK Please!', desc: 'Pull off 5 Near-Misses past Ghat Cyber-Trucks', icon: '🚛' },
-            { id: 'ghat_legend_5000', game: 'ghat', title: 'King of the Ghats', desc: 'Score 5,000+ points in a single run of Neon Ghat Drift', icon: '👑' }
+            { id: 'ghat_legend_5000', game: 'ghat', title: 'King of the Ghats', desc: 'Score 5,000+ points in a single run of Neon Ghat Drift', icon: '👑' },
+            // Pixel Kingdom Quest
+            { id: 'pixelkingdom_world1', game: 'pixelkingdom', title: 'Meadow Hero', desc: 'Clear World 1-1 (Sunny Meadow) in Pixel Kingdom Quest', icon: '🚩' },
+            { id: 'pixelkingdom_shell', game: 'pixelkingdom', title: 'Shell Bowler', desc: 'Kick a Koopa Shell into another enemy in Pixel Kingdom Quest', icon: '🐢' },
+            { id: 'pixelkingdom_fire', game: 'pixelkingdom', title: 'Plasma Hero', desc: 'Collect a Fire Flower in Pixel Kingdom Quest', icon: '🔥' },
+            { id: 'pixelkingdom_boss', game: 'pixelkingdom', title: 'Dragon Slayer', desc: 'Defeat Ignis Rex in World 4-1 of Pixel Kingdom Quest', icon: '🐉' }
         ];
     }
 

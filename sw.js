@@ -1,6 +1,11 @@
-const CACHE_NAME = 'arcade-hub-cache-v488';
+const CACHE_NAME = 'arcade-hub-cache-v489';
 const CORE_ASSETS = [
     'index.html',
+    'retro-hub.html',
+    'play-pixel-kingdom.html',
+    'pixel-kingdom-frontend/index.html',
+    'pixel-kingdom-frontend/style.css',
+    'pixel-kingdom-frontend/script.js',
     'hub-style.css',
     'play-goa-ride.html',
     'goa-ride-frontend/thumbnail.jpg',
