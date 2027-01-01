@@ -15,6 +15,16 @@
     <meta name="apple-mobile-web-app-title" content="Sonora">
     <link rel="apple-touch-icon" href="sonora-icon-192.png?v=2">
     <link rel="canonical" href="https://arcadehubplay.com/sonora">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Sonora by Arcade Hub">
+    <meta property="og:title" content="Sonora — Ad-Free YouTube Videos &amp; Free Music Player">
+    <meta property="og:description" content="Watch ad-free YouTube videos, Shorts, Study Streaks, and stream music free on Sonora by Arcade Hub — zero ads, zero login.">
+    <meta property="og:image" content="https://arcadehubplay.com/sonora-icon-512.png">
+    <meta property="og:url" content="https://arcadehubplay.com/sonora">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Sonora — Ad-Free YouTube Videos &amp; Free Music Player">
+    <meta name="twitter:description" content="Watch ad-free YouTube videos and stream free music on Sonora by Arcade Hub.">
+    <meta name="twitter:image" content="https://arcadehubplay.com/sonora-icon-512.png">
     <title>Sonora — Ad-Free YouTube Videos &amp; Free Music Player | Arcade Hub</title>
 
     <!-- Schema.org Structured Data (JSON-LD) -->
@@ -131,8 +141,8 @@
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Outfit:wght@400;600;700;900&display=swap"></noscript>
 
     <!-- Preload & Load Minified Stylesheet -->
-    <link rel="preload" href="sonora-frontend/dist/sonora.min.css?v=113" as="style">
-    <link rel="stylesheet" href="sonora-frontend/dist/sonora.min.css?v=113">
+    <link rel="preload" href="sonora-frontend/dist/sonora.min.css?v=116" as="style">
+    <link rel="stylesheet" href="sonora-frontend/dist/sonora.min.css?v=116">
 
     <!-- Open Graph & Twitter -->
     <meta property="og:site_name" content="Arcade Hub">
@@ -841,10 +851,11 @@
                 </div>
             </div>
 
-            <!-- YT Top Sub-Tabs (Home, Shorts, Subs, Music, Live, Podcast, More) -->
+            <!-- YT Top Sub-Tabs (Home, Shorts, Learn, Subs, Music, Live, Podcast, More) -->
             <nav class="ytm-top-tabs" id="ytm-top-tabs" aria-label="YouTube Sections">
                 <button type="button" class="ytm-top-tab active" data-ytm-tab="home">Home</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="shorts">Shorts</button>
+                <button type="button" class="ytm-top-tab ytm-tab-learn" data-ytm-tab="study">Learn <span class="ytm-new-badge">NEW</span></button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="subs">Subs</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="music">Music</button>
                 <button type="button" class="ytm-top-tab" data-ytm-tab="live">Live</button>
@@ -878,6 +889,9 @@
                             </button>
                             <button type="button" class="ytm-np-btn" id="ytm-np-library" title="Add to Library" aria-label="Add to Library">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+                            </button>
+                            <button type="button" class="ytm-np-btn" id="ytm-np-study" title="Sonora Learn — Split into Streaks" aria-label="Sonora Learn">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>
                             </button>
                             <button type="button" class="ytm-np-btn" id="ytm-np-queue" title="Add to Queue" aria-label="Add to Queue">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h14"/><path d="M3 12h14"/><path d="M3 18h8"/><line x1="17" y1="15" x2="17" y2="21"/><line x1="14" y1="18" x2="20" y2="18"/></svg>
@@ -1144,6 +1158,13 @@
                     </span>
                     <span class="ytm-nav-label">Library</span>
                 </button>
+                <button type="button" class="ytm-nav-item ytm-desk-only-nav ytm-nav-learn" data-ytm-nav="study">
+                    <span class="ytm-nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>
+                    </span>
+                    <span class="ytm-nav-label">Learn</span>
+                    <span class="ytm-new-badge">NEW</span>
+                </button>
 
                 <div class="ytm-side-divider ytm-desk-only-nav" aria-hidden="true"></div>
                 <div class="ytm-side-sec-label ytm-desk-only-nav">More</div>
@@ -1195,6 +1216,19 @@
         <!-- TOAST NOTIFICATION -->
         <div class="sonora-toast" id="sonora-toast"></div>
 
+        <!-- LEARN MODE ANIMATED SPLASH (Matches "Go Ad Free with Sonora") -->
+        <div id="sonora-learn-splash" class="sonora-learn-splash" hidden role="status" aria-live="polite" aria-label="Entering Sonora Learn">
+            <div class="sonora-splash-logo-wrap">
+                <img class="sonora-splash-logo" src="sonora-icon-192.png?v=2" alt="Sonora Learn" width="96" height="96">
+            </div>
+            <p class="sonora-splash-text sonora-learn-splash-text">
+                <span class="sonora-splash-word w1">Learn,</span>
+                <span class="sonora-splash-word w2">Create Streaks,</span>
+                <span class="sonora-splash-word w4">Split Videos</span>
+            </p>
+            <div class="sonora-splash-bar" aria-hidden="true"></div>
+        </div>
+
         <!-- IN-APP ARCADE HUB BROWSER (Keeps music playing uninterrupted while browsing games & home) -->
         <div class="sonora-hub-overlay" id="sonora-hub-overlay" hidden>
             <div class="sonora-hub-bar">
@@ -1211,7 +1245,7 @@
     <script src="shared/ambient-geo.js?v=5" defer></script>
     <script src="shared/device-experience.js?v=2" defer></script>
     <script src="sonora-frontend/dist/keyword-store.min.js?v=3" defer></script>
-    <script src="sonora-frontend/dist/sonora.min.js?v=124" defer></script>
+    <script src="sonora-frontend/dist/sonora.min.js?v=132" defer></script>
     <script src="shared/pwa-setup.js?v=326" defer></script>
 </body>
 </html>

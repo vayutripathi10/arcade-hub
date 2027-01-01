@@ -35,6 +35,18 @@ const jobs = [
         src: 'sonora-frontend/audio-catalog.js',
         out: 'sonora-frontend/dist/audio-catalog.min.js',
         opts: { bundle: false, minify: true, format: 'esm', target: 'es2020' }
+    },
+    {
+        label: 'study-streak.min.js (lazy ESM)',
+        src: 'sonora-frontend/study-streak.js',
+        out: 'sonora-frontend/dist/study-streak.min.js',
+        opts: { bundle: false, minify: true, format: 'esm', target: 'es2020' }
+    },
+    {
+        label: 'study-streak.min.css (lazy CSS)',
+        src: 'sonora-frontend/study-streak.css',
+        out: 'sonora-frontend/dist/study-streak.min.css',
+        opts: { bundle: false, minify: true, loader: { '.css': 'css' } }
     }
 ];
 

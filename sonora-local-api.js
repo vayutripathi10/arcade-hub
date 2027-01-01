@@ -551,6 +551,113 @@ async function fetchTrendingFromYouTubeApi(apiKey, region) {
         }));
 }
 
+const videoMetaCache = new Map();
+const VIDEO_META_TTL_MS = 6 * 60 * 60 * 1000;
+
+function formatSecBadge(totalSec) {
+    const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    if (!s) return '';
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${mins}:${pad(secs)}`;
+}
+
+function parseTimestampToken(tok) {
+    const parts = String(tok || '').trim().split(':').map(n => parseInt(n, 10));
+    if (parts.some(n => !Number.isFinite(n) || n < 0)) return -1;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return -1;
+}
+
+function parseChaptersFromDescription(desc, totalDurationSec = 0) {
+    if (!desc || typeof desc !== 'string') return [];
+    const lines = desc.split(/\r?\n/);
+    const raw = [];
+    const tsRegex = /(?:^|[\s(\[-])((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[\s)\]-]|$)/;
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.length > 240) continue;
+        const m = line.match(tsRegex);
+        if (!m) continue;
+        const sec = parseTimestampToken(m[1]);
+        if (sec < 0) continue;
+        if (totalDurationSec > 0 && sec >= totalDurationSec) continue;
+        let title = line.replace(m[1], '').replace(/^[\s\-–—:|•·()\[\]]+|[\s\-–—:|•·]+$/g, '').trim();
+        if (!title) title = `Chapter ${raw.length + 1}`;
+        raw.push({ startSec: sec, title: title.slice(0, 120) });
+    }
+    if (raw.length < 2) return [];
+    raw.sort((a, b) => a.startSec - b.startSec);
+    const dedup = [];
+    for (const ch of raw) {
+        if (!dedup.length || ch.startSec > dedup[dedup.length - 1].startSec) {
+            dedup.push(ch);
+        }
+    }
+    if (dedup.length < 2) return [];
+    return dedup.map((ch, idx) => {
+        const nextStart = dedup[idx + 1] ? dedup[idx + 1].startSec : (totalDurationSec > ch.startSec ? totalDurationSec : ch.startSec + 600);
+        return {
+            title: ch.title,
+            startSec: ch.startSec,
+            endSec: Math.max(ch.startSec + 10, nextStart)
+        };
+    });
+}
+
+async function fetchLocalVideoMeta(videoId) {
+    const cached = videoMetaCache.get(videoId);
+    if (cached && (Date.now() - cached.ts) < VIDEO_META_TTL_MS) {
+        return { ...cached.payload, cached: true };
+    }
+    const ytUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`;
+    const r = await fetch(ytUrl, { headers: HEADERS });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const html = await r.text();
+
+    let title = '';
+    let channel = 'YouTube';
+    let durationSec = 0;
+    let description = '';
+    let embeddable = true;
+
+    const prMatch = html.match(/var ytInitialPlayerResponse = (\{[\s\S]*?\});(?:var |<\/script>)/);
+    if (prMatch) {
+        try {
+            const pr = JSON.parse(prMatch[1]);
+            const vd = pr && pr.videoDetails ? pr.videoDetails : {};
+            const ps = pr && pr.playabilityStatus ? pr.playabilityStatus : {};
+            title = String(vd.title || '').trim();
+            channel = String(vd.author || 'YouTube').trim();
+            durationSec = Math.max(0, parseInt(vd.lengthSeconds || '0', 10) || 0);
+            description = String(vd.shortDescription || '');
+            if (ps.playableInEmbed === false) embeddable = false;
+        } catch {}
+    }
+
+    if (!title) {
+        const tm = html.match(/<title>([^<]+)<\/title>/i);
+        if (tm) title = tm[1].replace(/\s*-\s*YouTube\s*$/i, '').trim();
+    }
+
+    const chapters = parseChaptersFromDescription(description, durationSec);
+    const payload = {
+        videoId,
+        title: title || `YouTube Video (${videoId})`,
+        channel: channel || 'YouTube',
+        durationSec,
+        duration: formatSecBadge(durationSec),
+        thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        embeddable,
+        chapters
+    };
+    videoMetaCache.set(videoId, { ts: Date.now(), payload });
+    return { ...payload, cached: false };
+}
+
 const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -857,6 +964,19 @@ const server = http.createServer(async (req, res) => {
                 updatedAt: new Date().toISOString(),
                 items
             }));
+            return;
+        }
+
+        if (reqUrl.pathname === '/video-meta') {
+            const vid = (reqUrl.searchParams.get('id') || '').trim();
+            if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) {
+                res.writeHead(400);
+                res.end(JSON.stringify({ error: 'Invalid videoId' }));
+                return;
+            }
+            const meta = await fetchLocalVideoMeta(vid);
+            res.writeHead(200, { 'Cache-Control': 'public, max-age=21600' });
+            res.end(JSON.stringify(meta));
             return;
         }
 

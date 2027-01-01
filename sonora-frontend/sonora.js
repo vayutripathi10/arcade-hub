@@ -1364,9 +1364,11 @@
             saveVideoProgress(STATE.activeVideoId, STATE.lastPosition, STATE.lastDuration, true);
         }
 
-        // Compute resume start time when continuing a previously watched video
+        // Compute resume start time when continuing a previously watched video or starting a Study Mode session
         let resumeStartSec = 0;
-        if (track._resumeFromSaved || (typeof track.resumeAt === 'number' && track.resumeAt >= 2)) {
+        if (typeof track._forceStartSec === 'number' && track._forceStartSec >= 0) {
+            resumeStartSec = Math.floor(track._forceStartSec);
+        } else if (track._resumeFromSaved || (typeof track.resumeAt === 'number' && track.resumeAt >= 2)) {
             const savedProg = getSavedVideoProgress(track.videoId);
             resumeStartSec = savedProg.pos >= 2
                 ? savedProg.pos
@@ -3234,6 +3236,10 @@
                     if (STATE.pendingResumeSec && STATE.pendingResumeSec >= 2) {
                         sendIframeCommand('seekTo', [Math.floor(STATE.pendingResumeSec), true]);
                     }
+                    if (STATE.pendingStudyRate && STATE.pendingStudyRate !== 1) {
+                        sendIframeCommand('setPlaybackRate', [STATE.pendingStudyRate]);
+                        STATE.pendingStudyRate = 0;
+                    }
                     sendIframeCommand('playVideo');
                     STATE.isPlaying = true;
                     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
@@ -3258,7 +3264,10 @@
                         if (STATE.activeVideoId) {
                             saveVideoProgress(STATE.activeVideoId, 0, STATE.lastDuration, true);
                         }
-                        if (STATE.repeatOne && STATE.activeTrack) {
+                        if (window._sonoraStudyCtrl && window._sonoraStudyCtrl.onPlayerEnded(STATE.activeVideoId)) {
+                            STATE.isPlaying = false;
+                            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+                        } else if (STATE.repeatOne && STATE.activeTrack) {
                             sendIframeCommand('seekTo', [0, true]);
                             sendIframeCommand('playVideo');
                             STATE.lastPosition = 0;
@@ -3270,10 +3279,11 @@
 
                     // Sync video title if delivered from YouTube
                     if (data.info.videoData && data.info.videoData.title && STATE.activeTrack) {
-                        if (!STATE.activeTrack.title || STATE.activeTrack.title.startsWith('Video (')) {
+                        if (!STATE.activeTrack.title || /^(Video|YouTube\s+(Video|Tutorial))\s*[·(]/i.test(STATE.activeTrack.title)) {
                             STATE.activeTrack.title = data.info.videoData.title;
                             if (DOM.nowPlayingTitle) DOM.nowPlayingTitle.textContent = data.info.videoData.title;
                             if (DOM.fsNowPlaying) DOM.fsNowPlaying.textContent = data.info.videoData.title;
+                            if (typeof window._syncNowPlayingBar === 'function') window._syncNowPlayingBar();
                             updateMediaSession(STATE.activeTrack);
                             syncAudioDeckUI();
                         }
@@ -3295,6 +3305,10 @@
                             if (STATE.activeVideoId && data.info.currentTime >= 2) {
                                 saveVideoProgress(STATE.activeVideoId, data.info.currentTime, STATE.lastDuration, false);
                             }
+                            if (window._sonoraStudyCtrl && window._sonoraStudyCtrl.hasActiveSession()) {
+                                const pState = typeof data.info.playerState === 'number' ? data.info.playerState : (STATE.isPlaying ? 1 : 2);
+                                window._sonoraStudyCtrl.onPlayerProgress(STATE.activeVideoId, data.info.currentTime, STATE.lastDuration, pState);
+                            }
                         }
                     }
                     syncAudioSeekUI();
@@ -3315,6 +3329,9 @@
                     // Option 2: Auto-hide unavailable/embed-blocked video so it never reappears in feeds
                     if (STATE.activeVideoId && typeof window._markVideoUnavailable === 'function') {
                         window._markVideoUnavailable(STATE.activeVideoId);
+                    }
+                    if (window._sonoraStudyCtrl && window._sonoraStudyCtrl.hasActiveSession()) {
+                        window._sonoraStudyCtrl.onPlayerError(STATE.activeVideoId);
                     }
                     // Do NOT auto-play next video or library track when a video is unavailable/unsupported.
                     STATE.isPlaying = false;
@@ -3351,7 +3368,10 @@
                         if (STATE.activeVideoId) {
                             saveVideoProgress(STATE.activeVideoId, 0, STATE.lastDuration, true);
                         }
-                        if (STATE.repeatOne && STATE.activeTrack) {
+                        if (window._sonoraStudyCtrl && window._sonoraStudyCtrl.onPlayerEnded(STATE.activeVideoId)) {
+                            STATE.isPlaying = false;
+                            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+                        } else if (STATE.repeatOne && STATE.activeTrack) {
                             sendIframeCommand('seekTo', [0, true]);
                             sendIframeCommand('playVideo');
                             STATE.lastPosition = 0;
@@ -4283,6 +4303,43 @@
             return false;
         };
 
+        const isGenericVideoTitle = (t, vid = '') => {
+            const clean = String(t || '').trim();
+            if (!clean || (vid && clean === vid)) return true;
+            return /^(YouTube\s+(Video|Tutorial|Track)|Video|Sonora\s+(Video|Short))\b/i.test(clean);
+        };
+
+        const resolveExactTrackMetadata = async (vid, fallbackTitle = '', fallbackChannel = '') => {
+            let title = isGenericVideoTitle(fallbackTitle, vid) ? '' : String(fallbackTitle).trim();
+            let channel = String(fallbackChannel || '').trim();
+            if (!title && SONORA_YT_API_BASE) {
+                try {
+                    const res = await fetch(`${SONORA_YT_API_BASE}/video-meta?id=${encodeURIComponent(vid)}`);
+                    if (res.ok) {
+                        const meta = await res.json();
+                        if (meta && meta.title && !isGenericVideoTitle(meta.title, vid)) title = String(meta.title).trim();
+                        if (meta && meta.channel && !channel) channel = String(meta.channel).trim();
+                    }
+                } catch {}
+            }
+            if (!title) {
+                try {
+                    const meta = await fetchVideoMeta(vid);
+                    if (meta && meta.title && !isGenericVideoTitle(meta.title, vid)) title = String(meta.title).trim();
+                    if (meta && meta.artist && !channel) channel = String(meta.artist).trim();
+                } catch {}
+            }
+            return {
+                title: title || 'Sonora Video',
+                channel: channel || 'Sonora'
+            };
+        };
+
+        const closeSonoraShareModal = () => {
+            const existing = document.getElementById('sonora-share-modal');
+            if (existing) existing.remove();
+        };
+
         const shareSonoraTrack = async (targetTrack) => {
             const track = targetTrack || STATE.activeTrack;
             const vid = (track && track.videoId) || STATE.activeVideoId;
@@ -4290,29 +4347,149 @@
                 showToast('Play a video first to share its link');
                 return;
             }
-            const basePath = window.location.pathname.endsWith('sonora.html') ? '/sonora.html' : '/sonora';
-            const shareUrl = `${window.location.origin}${basePath}?v=${encodeURIComponent(vid)}`;
-            const title = (track && track.title) ? track.title : 'Sonora Video';
-            const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 900;
 
-            if (isMobile && navigator.share) {
-                try {
-                    await navigator.share({
-                        title: `${title} — Sonora`,
-                        text: `Watch "${title}" ad-free on Sonora`,
-                        url: shareUrl
-                    });
-                    return;
-                } catch (err) {
-                    if (err && err.name === 'AbortError') return;
+            const basePath = '/sonora';
+            const thumbUrl = (track && track.thumbnail) || `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`;
+            let initialTitle = (track && track.title && !isGenericVideoTitle(track.title, vid)) ? track.title.trim() : '';
+            let initialChannel = (track && (track.channel || track.artist || track.category)) || 'Sonora';
+
+            closeSonoraShareModal();
+            const backdrop = document.createElement('div');
+            backdrop.id = 'sonora-share-modal';
+            backdrop.className = 'sonora-share-backdrop';
+            backdrop.setAttribute('role', 'dialog');
+            backdrop.setAttribute('aria-modal', 'true');
+            backdrop.setAttribute('aria-label', 'Share Sonora Video');
+
+            const buildUrlAndMessage = (titleStr) => {
+                const safeTitle = String(titleStr || 'Sonora Video').trim();
+                const params = new URLSearchParams({ v: vid });
+                if (safeTitle && !isGenericVideoTitle(safeTitle, vid)) {
+                    params.set('title', safeTitle.slice(0, 100));
                 }
-            }
+                const url = `${window.location.origin}${basePath}?${params.toString()}`;
+                const formatted = `▶ ${safeTitle}\nWatch ad-free on Sonora:\n${url}`;
+                return { url, formatted, safeTitle };
+            };
 
-            const copied = await copyTextFallback(shareUrl);
-            if (copied) {
-                showToast('Sonora link copied to clipboard!');
-            } else {
-                window.prompt('Copy Sonora link:', shareUrl);
+            let currentShare = buildUrlAndMessage(initialTitle || 'Loading video title…');
+
+            backdrop.innerHTML = `
+                <div class="sonora-share-card">
+                    <div class="sonora-share-head">
+                        <h3>Share Video</h3>
+                        <button type="button" class="sonora-share-close" id="sonora-share-close" aria-label="Close">✕</button>
+                    </div>
+                    <div class="sonora-share-preview">
+                        <img class="sonora-share-thumb" id="sonora-share-thumb" src="${escapeHtml(thumbUrl)}" alt="" referrerpolicy="no-referrer">
+                        <div class="sonora-share-meta">
+                            <div class="sonora-share-title" id="sonora-share-title">${escapeHtml(initialTitle || 'Fetching video title…')}</div>
+                            <div class="sonora-share-sub" id="sonora-share-sub">${escapeHtml(initialChannel)} · Ad-Free on Sonora</div>
+                        </div>
+                    </div>
+                    <div class="sonora-share-msg-box" id="sonora-share-msg-box">${escapeHtml(currentShare.formatted)}</div>
+                    <div class="sonora-share-actions">
+                        <button type="button" class="sonora-share-btn is-primary" id="sonora-share-copy-btn">
+                            <span>📋</span><span>Copy to Clipboard</span>
+                        </button>
+                        <button type="button" class="sonora-share-btn is-native" id="sonora-share-native-btn">
+                            <span>📤</span><span>Share with Other Apps</span>
+                        </button>
+                        <a class="sonora-share-btn is-wa" id="sonora-share-wa-btn" target="_blank" rel="noopener noreferrer" href="#">
+                            <span>💬</span><span>WhatsApp</span>
+                        </a>
+                        <button type="button" class="sonora-share-btn" id="sonora-share-copy-url-btn">
+                            <span>🔗</span><span>Copy Link Only</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            const thumbImg = backdrop.querySelector('#sonora-share-thumb');
+            attachThumbnailFallback(thumbImg, vid);
+
+            const titleEl = backdrop.querySelector('#sonora-share-title');
+            const subEl = backdrop.querySelector('#sonora-share-sub');
+            const msgEl = backdrop.querySelector('#sonora-share-msg-box');
+            const waBtn = backdrop.querySelector('#sonora-share-wa-btn');
+
+            const syncSharePayload = (resolvedTitle, resolvedChannel) => {
+                currentShare = buildUrlAndMessage(resolvedTitle);
+                if (titleEl) titleEl.textContent = currentShare.safeTitle;
+                if (subEl && resolvedChannel) subEl.textContent = `${resolvedChannel} · Ad-Free on Sonora`;
+                if (msgEl) msgEl.textContent = currentShare.formatted;
+                if (waBtn) waBtn.href = `https://wa.me/?text=${encodeURIComponent(currentShare.formatted)}`;
+            };
+
+            syncSharePayload(initialTitle || 'Loading video title…', initialChannel);
+
+            backdrop.addEventListener('click', (e) => {
+                if (e.target === backdrop) closeSonoraShareModal();
+            });
+            backdrop.querySelector('#sonora-share-close').addEventListener('click', closeSonoraShareModal);
+
+            const resolveBeforeAction = async () => {
+                if (isGenericVideoTitle(currentShare.safeTitle, vid) || currentShare.safeTitle === 'Loading video title…') {
+                    const resolved = await resolveExactTrackMetadata(vid, initialTitle, initialChannel);
+                    syncSharePayload(resolved.title, resolved.channel);
+                }
+            };
+
+            backdrop.querySelector('#sonora-share-copy-btn').addEventListener('click', async () => {
+                await resolveBeforeAction();
+                const ok = await copyTextFallback(currentShare.formatted);
+                if (ok) {
+                    showToast('Copied video name & Sonora link ✓');
+                    closeSonoraShareModal();
+                } else {
+                    window.prompt('Copy to clipboard:', currentShare.formatted);
+                }
+            });
+
+            backdrop.querySelector('#sonora-share-copy-url-btn').addEventListener('click', async () => {
+                await resolveBeforeAction();
+                const ok = await copyTextFallback(currentShare.url);
+                if (ok) {
+                    showToast('Sonora link copied ✓');
+                    closeSonoraShareModal();
+                } else {
+                    window.prompt('Copy Sonora link:', currentShare.url);
+                }
+            });
+
+            backdrop.querySelector('#sonora-share-native-btn').addEventListener('click', async () => {
+                await resolveBeforeAction();
+                if (navigator.share) {
+                    try {
+                        await navigator.share({
+                            title: `${currentShare.safeTitle} — Sonora`,
+                            text: `▶ ${currentShare.safeTitle}\nWatch ad-free on Sonora:`,
+                            url: currentShare.url
+                        });
+                        closeSonoraShareModal();
+                        return;
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                    }
+                }
+                const ok = await copyTextFallback(currentShare.formatted);
+                if (ok) {
+                    showToast('System share unavailable here — copied video name & link ✓');
+                    closeSonoraShareModal();
+                }
+            });
+
+            document.body.appendChild(backdrop);
+
+            // Hydrate exact real title in background if needed
+            if (!initialTitle) {
+                const resolved = await resolveExactTrackMetadata(vid, initialTitle, initialChannel);
+                if (document.getElementById('sonora-share-modal')) {
+                    syncSharePayload(resolved.title, resolved.channel);
+                }
+                if (track && isGenericVideoTitle(track.title, vid)) {
+                    track.title = resolved.title;
+                }
             }
         };
 
@@ -4345,6 +4522,7 @@
             const npLikeBtn = document.getElementById('ytm-np-like');
             const npSaveBtn = document.getElementById('ytm-np-save');
             const npLibraryBtn = document.getElementById('ytm-np-library');
+            const npStudyBtn = document.getElementById('ytm-np-study');
             const npQueueBtn = document.getElementById('ytm-np-queue');
             const npShareBtn = document.getElementById('ytm-np-share');
             const npPrevBtn = document.getElementById('ytm-np-prev');
@@ -5139,6 +5317,9 @@
             };
 
             window._sonoraExitWatchMode = () => {
+                if (window._sonoraStudyCtrl && window._sonoraStudyCtrl.hasActiveSession()) {
+                    window._sonoraStudyCtrl.stopActiveStudySession(true);
+                }
                 exitWatchMode();
                 destroyActivePlayerIframe();
                 STATE.isPlaying = false;
@@ -5173,6 +5354,9 @@
 
             const selectAndPlayInYtm = (track, fromSearch = false) => {
                 if (!track || !track.videoId) return;
+                if (!track._studyMode && window._sonoraStudyCtrl && window._sonoraStudyCtrl.hasActiveSession()) {
+                    window._sonoraStudyCtrl.stopActiveStudySession(true);
+                }
                 if (track.isPlaylist && track.playlistId) {
                     openYtmPlaylist(track);
                     return;
@@ -6098,6 +6282,11 @@
                         action: () => addTrackToCustomPlaylist(track)
                     },
                     {
+                        label: 'Add to Learn (Streaks)',
+                        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>',
+                        action: () => openStudyPlanForTrack(track)
+                    },
+                    {
                         label: 'Share',
                         icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
                         action: () => shareSonoraTrack(track)
@@ -6147,7 +6336,11 @@
                 if (ytmShortsState.active) {
                     exitShortsMode(sec, true);
                 }
+                const prevSection = currentSection;
                 currentSection = sec;
+                if (sec === 'study' && prevSection !== 'study') {
+                    playLearnModeSplash();
+                }
                 shell.classList.remove('is-scroll-chrome-hidden');
                 if (topTabsEl) {
                     topTabsEl.querySelectorAll('.ytm-top-tab').forEach(btn => {
@@ -6410,6 +6603,12 @@
 
                 if (currentSection === 'privacy' && !ytmSearchQuery) {
                     renderPrivacySecurityInfo();
+                    return;
+                }
+
+                if (currentSection === 'study' && !ytmSearchQuery && !isWatchMode) {
+                    renderLibChips();
+                    renderStudyDashboardView();
                     return;
                 }
 
@@ -7678,6 +7877,120 @@
                     toggleSaveTrack(getActiveOrResumedTrack());
                 });
             }
+            // Animated Bold Entry Splash when switching to Learn Mode ("Learn, Create Streaks, Split Videos")
+            let _learnSplashTimer = null;
+            let _learnSplashHideTimer = null;
+            const playLearnModeSplash = () => {
+                const el = document.getElementById('sonora-learn-splash');
+                if (!el) return;
+                clearTimeout(_learnSplashTimer);
+                clearTimeout(_learnSplashHideTimer);
+                el.classList.remove('is-hiding');
+                el.removeAttribute('hidden');
+                // Restart CSS word-glide animations cleanly on each entry
+                el.querySelectorAll('.sonora-splash-word').forEach((w) => {
+                    w.style.animation = 'none';
+                    void w.offsetWidth;
+                    w.style.animation = '';
+                });
+                const dismissNow = () => {
+                    clearTimeout(_learnSplashTimer);
+                    clearTimeout(_learnSplashHideTimer);
+                    el.classList.add('is-hiding');
+                    _learnSplashHideTimer = setTimeout(() => {
+                        el.setAttribute('hidden', '');
+                        el.classList.remove('is-hiding');
+                    }, 380);
+                };
+                el.onclick = dismissNow;
+                _learnSplashTimer = setTimeout(dismissNow, 1650);
+            };
+
+            // Lazy-loaded Learn (Study Streaks) Controller (Zero startup impact!)
+            let _studyCtrlPromise = null;
+            const loadStudyController = () => {
+                if (window._sonoraStudyCtrl) return Promise.resolve(window._sonoraStudyCtrl);
+                if (_studyCtrlPromise) return _studyCtrlPromise;
+                _studyCtrlPromise = import('/sonora-frontend/dist/study-streak.min.js?v=7')
+                    .catch(() => import('/sonora-frontend/study-streak.js?v=7'))
+                    .then((mod) => {
+                        const ctrl = mod.createStudyModeController({
+                            apiBase: SONORA_YT_API_BASE,
+                            showToast,
+                            searchVideos: (q) => fetchLiveYouTubeSearch(q, 1, '', 'videos'),
+                            getCurrentTrack: () => {
+                                const t = getActiveOrResumedTrack();
+                                return t ? { ...t, durationSec: STATE.lastDuration || 0 } : null;
+                            },
+                            isStudySectionActive: () => isYtmActive && currentSection === 'study' && !ytmSearchQuery && !isWatchMode,
+                            playStudyVideo: (track, startSec, playbackRate = 1) => {
+                                const sameMounted = STATE.activeVideoId === track.videoId && Boolean(document.getElementById('sonora-active-iframe'));
+                                STATE.pendingStudyRate = playbackRate;
+                                if (sameMounted) {
+                                    if (STATE.experienceMode === 'audio') STATE.experienceMode = 'video';
+                                    isWatchMode = true;
+                                    shell.classList.add('is-watch-mode', 'has-active-player');
+                                    mountPlayerToYtm();
+                                    updateNowPlayingBar();
+                                    sendIframeCommand('seekTo', [Math.floor(startSec || 0), true]);
+                                    if (playbackRate && playbackRate !== 1) sendIframeCommand('setPlaybackRate', [playbackRate]);
+                                    sendIframeCommand('playVideo');
+                                    STATE.isPlaying = true;
+                                    renderYtmView();
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                } else {
+                                    selectAndPlayInYtm({ ...track, _forceStartSec: Math.floor(startSec || 0), _studyMode: true }, false);
+                                }
+                            },
+                            pauseVideo: () => {
+                                sendIframeCommand('pauseVideo');
+                                STATE.isPlaying = false;
+                                if (DOM.playerContainer) DOM.playerContainer.classList.add('is-paused');
+                            },
+                            playVideo: () => {
+                                sendIframeCommand('playVideo');
+                                STATE.isPlaying = true;
+                                if (DOM.playerContainer) DOM.playerContainer.classList.remove('is-paused');
+                            },
+                            seekTo: (sec) => sendIframeCommand('seekTo', [Math.floor(sec || 0), true]),
+                            setPlaybackRate: (rate) => sendIframeCommand('setPlaybackRate', [Number(rate) || 1])
+                        });
+                        window._sonoraStudyCtrl = ctrl;
+                        return ctrl;
+                    })
+                    .catch((err) => {
+                        _studyCtrlPromise = null;
+                        throw err;
+                    });
+                return _studyCtrlPromise;
+            };
+
+            const renderStudyDashboardView = () => {
+                if (!feedEl) return;
+                if (window._sonoraStudyCtrl) {
+                    window._sonoraStudyCtrl.renderDashboard(feedEl);
+                    return;
+                }
+                feedEl.innerHTML = '<div class="ytm-empty-state">Loading Study Mode…</div>';
+                loadStudyController()
+                    .then((ctrl) => {
+                        if (currentSection === 'study' && !ytmSearchQuery && !isWatchMode) {
+                            ctrl.renderDashboard(feedEl);
+                        }
+                    })
+                    .catch(() => {
+                        feedEl.innerHTML = '<div class="ytm-empty-state">Could not load Study Mode. Please refresh and try again.</div>';
+                    });
+            };
+
+            const openStudyPlanForTrack = (track) => {
+                loadStudyController()
+                    .then((ctrl) => {
+                        ctrl.openCreatePlanModal(track ? { ...track, durationSec: track.durationSec || (track.videoId === STATE.activeVideoId ? (STATE.lastDuration || 0) : 0) } : null);
+                    })
+                    .catch(() => showToast('Could not open Study Mode'));
+            };
+
             if (npLibraryBtn) {
                 npLibraryBtn.addEventListener('click', () => {
                     const track = getActiveOrResumedTrack();
@@ -7686,6 +7999,12 @@
                         return;
                     }
                     openLibraryPickerModal(track);
+                });
+            }
+            if (npStudyBtn) {
+                npStudyBtn.addEventListener('click', () => {
+                    const track = getActiveOrResumedTrack();
+                    openStudyPlanForTrack(track);
                 });
             }
             window._syncNowPlayingBar = updateNowPlayingBar;
@@ -7928,15 +8247,21 @@
         // Backup & Restore JSON
         if (DOM.exportSavedBtn) {
             DOM.exportSavedBtn.addEventListener('click', () => {
+                let studyStreaks = null;
+                try {
+                    const rawStudy = localStorage.getItem('sonora_study_streaks_v1');
+                    if (rawStudy) studyStreaks = JSON.parse(rawStudy);
+                } catch {}
                 const payload = {
-                    version: 1,
+                    version: 2,
                     exportedAt: new Date().toISOString(),
                     items: STATE.items,
                     customPlaylists: STATE.customPlaylists,
                     favorites: STATE.favorites,
                     queue: STATE.videoQueue,
                     videoQueue: STATE.videoQueue,
-                    audioQueue: STATE.audioQueue
+                    audioQueue: STATE.audioQueue,
+                    ...(studyStreaks ? { studyStreaks } : {})
                 };
                 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
                 const url = URL.createObjectURL(blob);
@@ -8004,6 +8329,18 @@
                                 STATE.videoQueue = sanitizeTrackList(parsed.queue);
                             }
                             if (Array.isArray(parsed.audioQueue)) STATE.audioQueue = sanitizeTrackList(parsed.audioQueue);
+                            if (parsed.studyStreaks && typeof parsed.studyStreaks === 'object' && !Array.isArray(parsed.studyStreaks)) {
+                                try {
+                                    if (window._sonoraStudyCtrl && typeof window._sonoraStudyCtrl.importStudyState === 'function') {
+                                        window._sonoraStudyCtrl.importStudyState(parsed.studyStreaks);
+                                    } else {
+                                        const st = parsed.studyStreaks;
+                                        if (Array.isArray(st.courses) && Array.isArray(st.sessions)) {
+                                            localStorage.setItem('sonora_study_streaks_v1', JSON.stringify(st));
+                                        }
+                                    }
+                                } catch {}
+                            }
                         }
                         saveState();
                         renderAll();
@@ -8041,22 +8378,40 @@
             let track = allKnown.find(t => t && t.videoId === videoId);
 
             if (!track) {
-                let title = `YouTube Track (${videoId})`;
-                try {
-                    const meta = await fetchVideoMeta(videoId);
-                    if (meta && meta.title) title = meta.title;
-                } catch {}
+                const urlParams = new URLSearchParams(window.location.search);
+                const paramTitle = String(urlParams.get('title') || '').trim();
+                let title = (paramTitle && !/^(YouTube\s+(Video|Tutorial|Track)|Video)\b/i.test(paramTitle)) ? paramTitle.slice(0, 180) : '';
+                let channel = 'Shared via Sonora';
+                if (!title && SONORA_YT_API_BASE) {
+                    try {
+                        const r = await fetch(`${SONORA_YT_API_BASE}/video-meta?id=${encodeURIComponent(videoId)}`);
+                        if (r.ok) {
+                            const m = await r.json();
+                            if (m && m.title) title = String(m.title).trim();
+                            if (m && m.channel) channel = String(m.channel).trim();
+                        }
+                    } catch {}
+                }
+                if (!title) {
+                    try {
+                        const meta = await fetchVideoMeta(videoId);
+                        if (meta && meta.title) title = meta.title;
+                        if (meta && meta.artist) channel = meta.artist;
+                    } catch {}
+                }
                 track = {
                     id: `deeplink_${videoId}_${Date.now()}`,
                     videoId,
-                    title,
-                    artist: 'Shared via Sonora',
+                    title: title || 'Sonora Video',
+                    channel,
+                    artist: channel,
                     thumbnail: `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`
                 };
             }
 
             playTrack(track);
-            showToast(`Playing shared track: "${track.title}" 🎧`);
+            if (typeof window._syncNowPlayingBar === 'function') window._syncNowPlayingBar();
+            showToast(`Playing: "${track.title}" 🎧`);
             return true;
         } catch (err) {
             console.warn('[Sonora] Error handling deep-link video param:', err);

@@ -1088,7 +1088,119 @@ export default {
                 return response;
             }
 
-            return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending?region=IN', '/feed?category=home'] }), {
+            if (url.pathname === '/video-meta') {
+                const vid = (url.searchParams.get('id') || '').trim();
+                if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) {
+                    return new Response(JSON.stringify({ error: 'Invalid videoId' }), { status: 400, headers: corsHeaders });
+                }
+                const cache = caches.default;
+                const cacheKey = new Request(`https://sonora-video-meta.internal/v1?id=${encodeURIComponent(vid)}&ef=${apiKey ? 1 : 0}`, { method: 'GET' });
+                const cached = await cache.match(cacheKey);
+                if (cached) return cached;
+
+                const parseIsoDur = (iso) => {
+                    const m = String(iso || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/i);
+                    if (!m) return 0;
+                    return (parseInt(m[1] || '0', 10) * 3600) + (parseInt(m[2] || '0', 10) * 60) + parseInt(m[3] || '0', 10);
+                };
+                const fmtSec = (sec) => {
+                    const s = Math.max(0, Math.floor(Number(sec) || 0));
+                    if (!s) return '';
+                    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+                    const p = (n) => String(n).padStart(2, '0');
+                    return h > 0 ? `${h}:${p(m)}:${p(r)}` : `${m}:${p(r)}`;
+                };
+                const parseDescChapters = (desc, totalDur) => {
+                    if (!desc || typeof desc !== 'string') return [];
+                    const raw = [];
+                    const rx = /(?:^|[\s(\[-])((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[\s)\]-]|$)/;
+                    for (const lineRaw of desc.split(/\r?\n/)) {
+                        const line = lineRaw.trim();
+                        if (!line || line.length > 240) continue;
+                        const m = line.match(rx);
+                        if (!m) continue;
+                        const parts = m[1].split(':').map(n => parseInt(n, 10));
+                        const sec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+                        if (!Number.isFinite(sec) || sec < 0 || (totalDur > 0 && sec >= totalDur)) continue;
+                        const title = line.replace(m[1], '').replace(/^[\s\-–—:|•·()\[\]]+|[\s\-–—:|•·]+$/g, '').trim() || `Chapter ${raw.length + 1}`;
+                        raw.push({ startSec: sec, title: title.slice(0, 120) });
+                    }
+                    if (raw.length < 2) return [];
+                    raw.sort((a, b) => a.startSec - b.startSec);
+                    const dedup = raw.filter((ch, i) => i === 0 || ch.startSec > raw[i - 1].startSec);
+                    if (dedup.length < 2) return [];
+                    return dedup.map((ch, idx) => ({
+                        title: ch.title,
+                        startSec: ch.startSec,
+                        endSec: Math.max(ch.startSec + 10, dedup[idx + 1] ? dedup[idx + 1].startSec : (totalDur > ch.startSec ? totalDur : ch.startSec + 600))
+                    }));
+                };
+
+                let meta = null;
+                if (apiKey) {
+                    try {
+                        const apiRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${encodeURIComponent(vid)}&key=${encodeURIComponent(apiKey)}`);
+                        if (apiRes.ok) {
+                            const apiJson = await apiRes.json();
+                            const item = apiJson && Array.isArray(apiJson.items) ? apiJson.items[0] : null;
+                            if (item) {
+                                const durSec = parseIsoDur(item.contentDetails && item.contentDetails.duration);
+                                const desc = (item.snippet && item.snippet.description) || '';
+                                meta = {
+                                    videoId: vid,
+                                    title: (item.snippet && item.snippet.title) || `YouTube Video (${vid})`,
+                                    channel: (item.snippet && item.snippet.channelTitle) || 'YouTube',
+                                    durationSec: durSec,
+                                    duration: fmtSec(durSec),
+                                    thumbnail: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                                    embeddable: !(item.status && item.status.embeddable === false),
+                                    chapters: parseDescChapters(desc, durSec)
+                                };
+                            }
+                        }
+                    } catch {}
+                }
+
+                if (!meta) {
+                    const ytRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}&hl=en`, { headers: YT_HEADERS });
+                    const html = ytRes.ok ? await ytRes.text() : '';
+                    let title = '', channel = 'YouTube', durSec = 0, desc = '', embeddable = true;
+                    const prMatch = html.match(/var ytInitialPlayerResponse = (\{[\s\S]*?\});(?:var |<\/script>)/);
+                    if (prMatch) {
+                        try {
+                            const pr = JSON.parse(prMatch[1]);
+                            const vd = (pr && pr.videoDetails) || {};
+                            const ps = (pr && pr.playabilityStatus) || {};
+                            title = String(vd.title || '').trim();
+                            channel = String(vd.author || 'YouTube').trim();
+                            durSec = Math.max(0, parseInt(vd.lengthSeconds || '0', 10) || 0);
+                            desc = String(vd.shortDescription || '');
+                            if (ps.playableInEmbed === false) embeddable = false;
+                        } catch {}
+                    }
+                    meta = {
+                        videoId: vid,
+                        title: title || `YouTube Video (${vid})`,
+                        channel: channel || 'YouTube',
+                        durationSec: durSec,
+                        duration: fmtSec(durSec),
+                        thumbnail: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                        embeddable,
+                        chapters: parseDescChapters(desc, durSec)
+                    };
+                }
+
+                const response = new Response(JSON.stringify(meta), {
+                    status: 200,
+                    headers: { ...corsHeaders, 'Cache-Control': 'public, max-age=86400' }
+                });
+                if (ctx && typeof ctx.waitUntil === 'function') {
+                    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+                }
+                return response;
+            }
+
+            return new Response(JSON.stringify({ ok: true, endpoints: ['/search?q=...', '/trending?region=IN', '/feed?category=home', '/video-meta?id=...'] }), {
                 status: 200,
                 headers: corsHeaders
             });
