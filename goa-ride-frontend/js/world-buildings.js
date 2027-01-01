@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PALETTE } from './config.js';
+import { PALETTE } from './config.js?v=18';
 
 /**
  * Goa Rides V18 — Complete Stylized-Realistic Coastal Goa 3D Architecture,

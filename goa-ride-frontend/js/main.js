@@ -1,14 +1,14 @@
-import { loadState, saveState, CHARACTER_ROSTER, MAP_CONFIGS, CAMERA_MODES } from './config.js';
-import { GoaTextureFactory } from './textures.js';
-import { GoaEngine } from './engine.js';
-import { GoaWorld } from './world.js';
-import { GoaPlayerVehicle } from './vehicles.js';
-import { PedestrianSystem } from './pedestrians.js';
-import { GoaTraffic } from './traffic.js';
-import { GoaModeManager } from './modes.js';
-import { GoaAudio } from './audio.js';
-import { GoaInput } from './input.js';
-import { GoaMiniMap } from './minimap.js';
+import { loadState, saveState, CHARACTER_ROSTER, MAP_CONFIGS, CAMERA_MODES } from './config.js?v=18';
+import { GoaTextureFactory } from './textures.js?v=18';
+import { GoaEngine } from './engine.js?v=18';
+import { GoaWorld } from './world.js?v=18';
+import { GoaPlayerVehicle } from './vehicles.js?v=18';
+import { PedestrianSystem } from './pedestrians.js?v=18';
+import { GoaTraffic } from './traffic.js?v=18';
+import { GoaModeManager } from './modes.js?v=18';
+import { GoaAudio } from './audio.js?v=18';
+import { GoaInput } from './input.js?v=18';
+import { GoaMiniMap } from './minimap.js?v=18';
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);

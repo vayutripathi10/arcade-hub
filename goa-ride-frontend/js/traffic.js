@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { PALETTE } from './config.js';
+import { PALETTE } from './config.js?v=18';
 import {
   createLoftedShellGeometry,
   createCurvedPanelGeometry,
@@ -13,7 +13,7 @@ import {
   getTaxiCheckerStripeTexture,
   getBusDestinationBoardTexture,
   getModernIndianBusLiveryTexture
-} from './procedural-parts.js';
+} from './procedural-parts.js?v=18';
 
 /**
  * Goa Ride V9 Sculpted Ambient Traffic + GLTFLoader + Accident Mode Collapse Physics:

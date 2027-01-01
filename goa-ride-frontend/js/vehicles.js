@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { VEHICLE_SPECS, CHARACTER_ROSTER } from './config.js';
-import { loadRiggedCharacterAsset, RiggedCharacterController } from './character-rig.js';
+import { VEHICLE_SPECS, CHARACTER_ROSTER } from './config.js?v=18';
+import { loadRiggedCharacterAsset, RiggedCharacterController } from './character-rig.js?v=18';
 import {
   createCoilSpring,
   createBrakeAssembly,
@@ -14,7 +14,7 @@ import {
   createPorscheGTWheel,
   createOffRoadJeepWheel,
   getCommercialPlateTexture
-} from './procedural-parts.js';
+} from './procedural-parts.js?v=18';
 
 /**
  * Goa Ride V7 Hybrid 3D Vehicles (GLTFLoader + AAA Procedural Fallbacks) & NFS Motion Physics:

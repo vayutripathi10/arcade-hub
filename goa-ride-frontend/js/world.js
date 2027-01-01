@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PALETTE } from './config.js';
+import { PALETTE } from './config.js?v=18';
 import {
   createRealisticCoconutPalm,
   createTropicalCanopyTree,
@@ -13,7 +13,7 @@ import {
   createColonialStreetlight,
   createGoaBusStop,
   createRoadsideBenchAndBin
-} from './world-buildings.js';
+} from './world-buildings.js?v=18';
 
 function createRng(seed = 7709) {
   let s = seed >>> 0;

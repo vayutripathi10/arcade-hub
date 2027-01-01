@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PALETTE } from './config.js';
+import { PALETTE } from './config.js?v=18';
 
 /**
  * Goa Ride Game Mode Controller:
