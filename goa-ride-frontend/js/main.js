@@ -441,8 +441,8 @@ class GoaRideApp {
 
     this.world = new GoaWorld(this.engine.scene, this.textures, this.engine.sunDirection, valid);
     this.pedestrians = new PedestrianSystem(this.engine.scene, this.world, this.textures, this.saved.quality === 'high');
-    this.traffic = new GoaTraffic(this.engine.scene, this.world, this.textures, this.saved.quality === 'high');
-    this.modes = new GoaModeManager(this.engine.scene, this.world);
+    this.traffic = new GoaTraffic(this.engine.scene, this.world, this.textures, this.saved.quality === 'high', this.vehicle);
+    this.modes = new GoaModeManager(this.engine.scene, this.world, this.vehicle);
     this.minimap = new GoaMiniMap(this.minimapCanvas, this.world.getMapData());
 
     this.vehicle.resetTo(this.world.getSpawnTransform(0.015));

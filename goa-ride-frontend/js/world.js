@@ -1,5 +1,19 @@
 import * as THREE from 'three';
 import { PALETTE } from './config.js';
+import {
+  createRealisticCoconutPalm,
+  createTropicalCanopyTree,
+  createBeachUmbrellaSet,
+  createBeachShackRestaurant,
+  createJuiceAndShakeShop,
+  createCoconutWaterStall,
+  createIceCreamShop,
+  createGoaBeachResort,
+  createFontainhasResidence,
+  createColonialStreetlight,
+  createGoaBusStop,
+  createRoadsideBenchAndBin
+} from './world-buildings.js';
 
 function createRng(seed = 7709) {
   let s = seed >>> 0;
@@ -39,16 +53,25 @@ export class GoaWorld {
     this.coastlineContour = [];
     this.lighthouseBeam = null;
 
-    // Shared Paired PBR Materials
+    // Shared Paired PBR Materials (Clean Realistic Indian Coastal Asphalt — zero glossy spots!)
     const asphaltPBR = this.textures.getAsphaltPBR();
     this.asphaltMat = new THREE.MeshStandardMaterial({
       map: asphaltPBR.map,
       normalMap: asphaltPBR.normalMap,
-      normalScale: new THREE.Vector2(0.88, 0.88),
+      normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: asphaltPBR.roughnessMap,
       roughness: 1.0,
-      metalness: 0.14,
-      envMapIntensity: 1.5
+      metalness: 0.04,
+      envMapIntensity: 0.65
+    });
+
+    const sidewalkPBR = this.textures.getSidewalkPBR();
+    this.sidewalkMat = new THREE.MeshStandardMaterial({
+      map: sidewalkPBR.map,
+      normalMap: sidewalkPBR.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughness: 0.86,
+      metalness: 0.03
     });
 
     const cobblePBR = this.textures.getCobblePBR();
@@ -102,6 +125,53 @@ export class GoaWorld {
     });
     this.lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.45, 0.95) });
 
+    // Shared Vegetation, Thatch & Coastal Building PBR Material Pack
+    const palmBarkPBR = this.textures.getPalmBarkPBR();
+    const thatchPBR = this.textures.getThatchPBR();
+    this.envMats = {
+      palmBarkMat: new THREE.MeshStandardMaterial({
+        map: palmBarkPBR.map,
+        normalMap: palmBarkPBR.normalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughness: 0.92
+      }),
+      palmFrondRichMat: new THREE.MeshStandardMaterial({
+        map: this.textures.getPalmFrondAlphaTex('rich'),
+        alphaTest: 0.42,
+        roughness: 0.68,
+        side: THREE.DoubleSide
+      }),
+      palmFrondSunMat: new THREE.MeshStandardMaterial({
+        map: this.textures.getPalmFrondAlphaTex('sun'),
+        alphaTest: 0.42,
+        roughness: 0.64,
+        side: THREE.DoubleSide
+      }),
+      thatchMat: new THREE.MeshStandardMaterial({
+        map: thatchPBR.map,
+        normalMap: thatchPBR.normalMap,
+        normalScale: new THREE.Vector2(1.25, 1.25),
+        roughness: 0.92
+      }),
+      woodMat: new THREE.MeshStandardMaterial({ color: 0x8e603d, roughness: 0.85 }),
+      darkWoodMat: new THREE.MeshStandardMaterial({ color: 0x5c3a22, roughness: 0.88 }),
+      canopyLushMat: new THREE.MeshStandardMaterial({ color: 0x2d7a36, roughness: 0.78 }),
+      canopyDeepMat: new THREE.MeshStandardMaterial({ color: 0x1e5c2c, roughness: 0.80 }),
+      canopySunMat: new THREE.MeshStandardMaterial({ color: 0x4ca33f, roughness: 0.72 }),
+      gulmoharMat: new THREE.MeshStandardMaterial({ color: 0xe84d2a, roughness: 0.72 }),
+      bougPinkMat: new THREE.MeshStandardMaterial({ color: 0xe6297b, roughness: 0.75 }),
+      coconutGreenMat: new THREE.MeshStandardMaterial({ color: 0x558b2f, roughness: 0.62 }),
+      coconutGoldMat: new THREE.MeshStandardMaterial({ color: 0xc9962b, roughness: 0.64 }),
+      whiteTrimMat: this.whiteTrimMat,
+      shutterMat: this.shutterMat,
+      ironMat: this.ironMat,
+      windowMat: this.windowMat,
+      lampMat: this.lampMat,
+      lateriteMat: this.lateriteMat,
+      tileRoofMat: this.tileRoofMat,
+      plasterMats: this.plasterMats
+    };
+
     this.shopSigns = [
       this.textures.getSignTexture('FENI & SEAFOOD', 'GOAN TAVERN · FRESH CATCH', '#8f2d24', '#ffd166', 'EST. 1978 · GOA'),
       this.textures.getSignTexture('BAGA BEACH SHACK', 'COLD BREW · GRILLED FISH', '#1a6173', '#ffe082', 'SEAFRONT'),
@@ -128,8 +198,11 @@ export class GoaWorld {
     this._buildAguadaLighthouse();
     this._buildPierAndBoats();
     this._buildBeachShacks();
+    this._buildHotelsAndResorts();
     this._buildAnjunaMarket();
     this._buildGoaTownAndLateriteWalls();
+    this._buildBeachAtmosphereAndVegetation();
+    this._buildStreetFurniture();
     this._buildSeagulls();
     this._registerLandmarks();
   }
@@ -540,7 +613,8 @@ export class GoaWorld {
   }
 
   _buildAllRoadsCurbsAndCrosswalks() {
-    const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xe3cab0, roughness: 0.86 });
+    const sidewalkMat = this.sidewalkMat;
+    const gutterMat = new THREE.MeshStandardMaterial({ color: 0x5b5d64, roughness: 0.86, metalness: 0.05 });
 
     for (let rIdx = 0; rIdx < this.roads.length; rIdx++) {
       const road = this.roads[rIdx];
@@ -596,9 +670,12 @@ export class GoaWorld {
         this.group.add(mesh);
       };
 
-      // Trim side-road sidewalks near junctions so tan edges never cut across the coastal road
-      buildRibbon(road.width * 0.5 + 2.15, rIdx === 0 ? -0.04 : -0.10, sidewalkMat, 14, rIdx === 0 ? 0 : 2);
-      buildRibbon(road.width * 0.5, 0.035, road.surface === 'cobble' ? this.cobbleMat : this.asphaltMat, 13, 0);
+      // Textured coastal paver sidewalks + subtle concrete drainage shoulder gutter + clean asphalt
+      buildRibbon(road.width * 0.5 + 2.35, rIdx === 0 ? -0.035 : -0.095, sidewalkMat, 8, rIdx === 0 ? 0 : 2);
+      if (rIdx === 0) {
+        buildRibbon(road.width * 0.5 + 0.42, 0.008, gutterMat, 12, 0);
+      }
+      buildRibbon(road.width * 0.5, 0.035, road.surface === 'cobble' ? this.cobbleMat : this.asphaltMat, 15, 0);
     }
 
     // Raised concrete coastal curbs (instanced along outer loop, clear at junctions)
@@ -825,37 +902,57 @@ export class GoaWorld {
     const plaza = new THREE.Group();
     plaza.position.copy(this.plazaCenter);
 
-    const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(11.8, 12.2, 0.2, 24),
-      new THREE.MeshStandardMaterial({ color: 0xe6cda9, roughness: 0.82 })
-    );
+    // Textured cobblestone rotary apron + outer white stone curb ring
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(11.9, 12.2, 0.22, 32), this.cobbleMat);
     floor.position.y = -0.02;
     floor.receiveShadow = true;
-    plaza.add(floor);
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(11.8, 0.24, 8, 36), this.whiteTrimMat);
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.09;
+    plaza.add(floor, outerRing);
 
-    const rim = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 3.5, 0.88, 16),
-      new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.45, metalness: 0.1 })
+    // Lush central tropical roundabout garden island + low laterite stone parapet
+    const islandWall = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.9, 0.65, 24), this.lateriteMat);
+    islandWall.position.y = 0.34;
+    islandWall.castShadow = true;
+    const islandGrass = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.35, 4.35, 0.14, 24),
+      this.envMats.canopyLushMat
     );
-    rim.position.y = 0.45;
-    rim.castShadow = true;
-    plaza.add(rim);
+    islandGrass.position.y = 0.68;
+    const islandRim = new THREE.Mesh(new THREE.TorusGeometry(4.65, 0.14, 8, 28), this.whiteTrimMat);
+    islandRim.rotation.x = Math.PI / 2;
+    islandRim.position.y = 0.68;
+    plaza.add(islandWall, islandGrass, islandRim);
 
+    // Ornamental bougainvillea ring + 2-tier Goan colonial water fountain
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bush = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.55, 1),
+        i % 2 === 0 ? this.envMats.bougPinkMat : this.envMats.canopySunMat
+      );
+      bush.position.set(Math.cos(a) * 3.45, 0.96, Math.sin(a) * 3.45);
+      plaza.add(bush);
+    }
+
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.7, 0.72, 18), this.whiteTrimMat);
+    basin.position.y = 0.96;
     const pool = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.65, 2.65, 0.78, 16),
-      new THREE.MeshPhysicalMaterial({ color: 0x1cb2b5, roughness: 0.1, metalness: 0.1, clearcoat: 1.0 })
+      new THREE.CylinderGeometry(2.15, 2.15, 0.16, 18),
+      new THREE.MeshPhysicalMaterial({ color: 0x1ac7d4, roughness: 0.08, clearcoat: 1.0 })
     );
-    pool.position.y = 0.55;
-    plaza.add(pool);
-
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3.8, 12), this.whiteTrimMat);
-    pillar.position.y = 2.2;
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 10), this.lampMat);
-    orb.position.y = 4.65;
-    plaza.add(pillar, orb);
+    pool.position.y = 1.28;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.62, 3.2, 12), this.whiteTrimMat);
+    pillar.position.y = 2.6;
+    const tierBowl = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 0.55, 0.36, 14), this.whiteTrimMat);
+    tierBowl.position.y = 3.2;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.65, 14, 10), this.lampMat);
+    orb.position.y = 4.55;
+    plaza.add(basin, pool, pillar, tierBowl, orb);
 
     this.group.add(plaza);
-    this.colliders.push({ x: this.plazaCenter.x, z: this.plazaCenter.z, r: 3.5 });
+    this.colliders.push({ x: this.plazaCenter.x, z: this.plazaCenter.z, r: 4.9 });
   }
 
   _buildGoaChapel() {
@@ -1020,79 +1117,273 @@ export class GoaWorld {
   }
 
   _buildBeachShacks() {
-    const wood = new THREE.MeshStandardMaterial({ color: 0x87583c, roughness: 0.88 });
-    const thatch = new THREE.MeshStandardMaterial({ color: 0xd9aa62, roughness: 0.92 });
     const isGhats = this.mapId === 'ghats';
     const spots = isGhats
       ? [
-          { x: -136, z: 42, yaw: 1.55, accent: 0xff6b57, signIdx: 0 },
-          { x: -135, z: 76, yaw: 1.48, accent: 0x24b8b5, signIdx: 1 },
-          { x: -136, z: -46, yaw: 1.58, accent: 0xffc857, signIdx: 1 }
+          { x: -136, z: 42, yaw: 1.55, accent: 0xff6b57, kind: 'shack' },
+          { x: -135, z: 76, yaw: 1.48, accent: 0x24b8b5, kind: 'juice' },
+          { x: -136, z: -46, yaw: 1.58, accent: 0xffc857, kind: 'shack' },
+          { x: -135, z: -8, yaw: 1.54, accent: 0x2ec4b6, kind: 'coconut' }
         ]
       : [
-          { x: -118, z: 58, yaw: 0.55, accent: 0xff6b57, signIdx: 0 },
-          { x: -106, z: 82, yaw: 0.78, accent: 0x24b8b5, signIdx: 1 },
-          { x: -120, z: -54, yaw: 0.15, accent: 0xffc857, signIdx: 1 }
+          { x: -119, z: 54, yaw: 0.55, accent: 0xff6b57, kind: 'shack' },
+          { x: -107, z: 82, yaw: 0.78, accent: 0x24b8b5, kind: 'juice' },
+          { x: -120, z: -52, yaw: 0.15, accent: 0xffc857, kind: 'shack' },
+          { x: -118, z: 12, yaw: 1.48, accent: 0xf4a261, kind: 'juice' },
+          { x: -114, z: -26, yaw: 1.45, accent: 0x2ec4b6, kind: 'coconut' }
         ];
 
-    for (const s of spots) {
-      if (this._tooCloseToRoad(s.x, s.z, 6.2)) continue;
-      const shack = new THREE.Group();
-      shack.position.set(s.x, Math.max(0.22, this.getGroundHeight(s.x, s.z) - 0.1), s.z);
-      shack.rotation.y = s.yaw;
-
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.32, 5.6), wood);
-      deck.position.y = 0.16;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.15, 1.3), wood);
-      bar.position.set(0, 0.86, -1.25);
-      shack.add(deck, bar);
-
-      for (const px of [-3.2, 3.2]) {
-        for (const pz of [-2.3, 2.3]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.2, 6), wood);
-          post.position.set(px, 1.7, pz);
-          shack.add(post);
-        }
+    spots.forEach((s, idx) => {
+      if (this._tooCloseToRoad(s.x, s.z, 6.2)) return;
+      let built;
+      if (s.kind === 'juice') {
+        built = createJuiceAndShakeShop(this.textures, this.envMats, idx);
+      } else if (s.kind === 'coconut') {
+        built = createCoconutWaterStall(this.textures, this.envMats);
+      } else {
+        built = createBeachShackRestaurant(this.textures, this.envMats, idx, s.accent);
       }
+      built.position.set(s.x, Math.max(0.22, this.getGroundHeight(s.x, s.z) - 0.1), s.z);
+      built.rotation.y = s.yaw;
+      this.group.add(built);
+      this.colliders.push({ x: s.x, z: s.z, r: s.kind === 'coconut' ? 2.6 : 4.8 });
+    });
+  }
 
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 2.1, 4), thatch);
-      roof.position.y = 4.0;
-      roof.rotation.y = Math.PI * 0.25;
-      roof.scale.set(1.12, 1, 0.88);
-      roof.castShadow = true;
-      shack.add(roof);
+  /**
+   * Stage 4: Portuguese-Goan Beach Hotels & Boutique Resorts (with Turquoise Pools & Loungers!)
+   */
+  _buildHotelsAndResorts() {
+    const isGhats = this.mapId === 'ghats';
+    const plots = isGhats
+      ? [
+          { x: -72, z: -8, yaw: -1.45, style: 0 },
+          { x: 56, z: 22, yaw: 2.4, style: 1 },
+          { x: 70, z: -64, yaw: -2.2, style: 2 }
+        ]
+      : [
+          { x: -64, z: 36, yaw: -1.42, style: 0 },  // Casa Aguada Beach Resort overlooking Baga Coast!
+          { x: 64, z: 54, yaw: 2.28, style: 1 },    // Baga Palms Boutique Hotel
+          { x: 58, z: -56, yaw: -2.45, style: 2 }   // Sunset Cove Resort near Calangute!
+        ];
 
-      const board = new THREE.Mesh(
-        new THREE.BoxGeometry(3.8, 1.15, 0.14),
-        new THREE.MeshBasicMaterial({ map: this.shopSigns[s.signIdx] })
-      );
-      board.position.set(0, 3.05, 2.9);
-      shack.add(board);
+    for (const p of plots) {
+      if (this._tooCloseToRoad(p.x, p.z, 11.5)) continue;
+      const resort = createGoaBeachResort(this.textures, this.envMats, p.style);
+      resort.position.set(p.x, this.getGroundHeight(p.x, p.z) - 0.25, p.z);
+      resort.rotation.y = p.yaw;
+      this.group.add(resort);
+      this.colliders.push({ x: p.x, z: p.z, r: 9.2 });
+    }
+  }
 
-      // Warm string lights along shack eave
-      for (let bx = -2.8; bx <= 2.8; bx += 0.93) {
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), this.lampMat);
-        bulb.position.set(bx, 2.82, 2.68);
-        shack.add(bulb);
+  /**
+   * Stage 2 & Beach Atmosphere:
+   * - Dense Tropical Canopy Trees (Banyan / Mango / Gulmohar)
+   * - Beach Umbrella & Sun Lounger Clusters + Wooden Beach Boardwalks
+   * - Iconic Red-and-Bamboo Coastal Safety Fences along scenic ocean edges
+   * - Instanced Roadside Tropical Bushes, Flowering Shrubs & Shoreline Rocks (60 FPS!)
+   */
+  _buildBeachAtmosphereAndVegetation() {
+    const rng = createRng(44109);
+    const loopSamples = this.roads[0].samples;
+
+    // 1. Dense Tropical Canopy Trees (inland & village greenbelts for lush height/species variety!)
+    for (let i = 2; i < loopSamples.length; i += 10) {
+      const s = loopSamples[i];
+      const inDir = this._outwardNormal(s).multiplyScalar(-1);
+      const dist = s.width * 0.5 + 14.5 + rng() * 14.0;
+      const tx = s.point.x + inDir.x * dist;
+      const tz = s.point.z + inDir.z * dist;
+      if (this._tooCloseToRoad(tx, tz, 6.5)) continue;
+      if (this.colliders.some((c) => Math.hypot(tx - c.x, tz - c.z) < c.r + 4.5)) continue;
+
+      const tree = createTropicalCanopyTree(rng, this.envMats, i % 30 === 2);
+      tree.position.set(tx, this.getGroundHeight(tx, tz) - 0.2, tz);
+      tree.rotation.y = rng() * Math.PI * 2;
+      this.group.add(tree);
+      this.colliders.push({ x: tx, z: tz, r: 1.1 });
+    }
+
+    // 2. Beach Umbrella & Sun Lounger Clusters + Wooden Beach Access Pathways along Ocean Side!
+    const umbColors = [0x14b8a6, 0xf97316, 0xef4444, 0x3b82f6, 0xf59e0b];
+    for (let i = 4; i < loopSamples.length; i += 18) {
+      const s = loopSamples[i];
+      const out = this._outwardNormal(s);
+      const bx = s.point.x + out.x * (s.width * 0.5 + 11.5);
+      const bz = s.point.z + out.z * (s.width * 0.5 + 11.5);
+      const by = this.getGroundHeight(bx, bz);
+      if (by < 0.15 || this._tooCloseToRoad(bx, bz, 7.5)) continue;
+      if (this.colliders.some((c) => Math.hypot(bx - c.x, bz - c.z) < c.r + 4.0)) continue;
+
+      const set = createBeachUmbrellaSet(umbColors[(i / 18) % umbColors.length | 0], this.envMats);
+      set.position.set(bx, by - 0.05, bz);
+      set.rotation.y = Math.atan2(out.x, out.z);
+      this.group.add(set);
+
+      // Wooden beach access boardwalk leading from coastal sidewalk toward the loungers!
+      if (i % 36 === 4) {
+        const bw = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.10, 6.2), this.envMats.woodMat);
+        bw.position.set(
+          s.point.x + out.x * (s.width * 0.5 + 5.6),
+          Math.max(0.2, (s.point.y + by) * 0.5),
+          s.point.z + out.z * (s.width * 0.5 + 5.6)
+        );
+        bw.rotation.y = Math.atan2(out.x, out.z);
+        bw.receiveShadow = true;
+        this.group.add(bw);
       }
+    }
 
-      const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 6), wood);
-      uPole.position.set(-2.6, 1.25, 4.4);
-      const uTop = new THREE.Mesh(
-        new THREE.ConeGeometry(1.75, 0.65, 10),
-        new THREE.MeshStandardMaterial({ color: s.accent, roughness: 0.72 })
-      );
-      uTop.position.set(-2.6, 2.45, 4.4);
-      const surfboard = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 2.2, 0.1),
-        new THREE.MeshPhysicalMaterial({ color: s.accent, roughness: 0.25, clearcoat: 0.9 })
-      );
-      surfboard.position.set(4.1, 1.1, 0.5);
-      surfboard.rotation.z = 0.2;
-      shack.add(uPole, uTop, surfboard);
+    // 3. Iconic Red-and-Bamboo Coastal Safety Railings along ocean-side scenic curves (Reference 1!)
+    const fenceGeo = new THREE.BoxGeometry(0.14, 0.92, 3.2);
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.78 });
+    const fenceMatrices = [];
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < loopSamples.length; i += 2) {
+      if ((i % 24) > 12) continue; // Scenic stretches with natural openings for beach access
+      const s = loopSamples[i];
+      const out = this._outwardNormal(s);
+      const fx = s.point.x + out.x * (s.width * 0.5 + 2.55);
+      const fz = s.point.z + out.z * (s.width * 0.5 + 2.55);
+      if (this.junctionPoints.some((jp) => Math.hypot(fx - jp.x, fz - jp.z) < 12)) continue;
+      if (this._tooCloseToRoad(fx, fz, 2.0)) continue;
+      dummy.position.set(fx, s.point.y + 0.46, fz);
+      dummy.rotation.set(0, Math.atan2(s.tangent.x, s.tangent.z), 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      fenceMatrices.push(dummy.matrix.clone());
+    }
+    if (fenceMatrices.length > 0) {
+      const fInst = new THREE.InstancedMesh(fenceGeo, fenceMat, fenceMatrices.length);
+      fenceMatrices.forEach((m, idx) => fInst.setMatrixAt(idx, m));
+      fInst.instanceMatrix.needsUpdate = true;
+      fInst.castShadow = true;
+      this.group.add(fInst);
+    }
 
-      this.group.add(shack);
-      this.colliders.push({ x: s.x, z: s.z, r: 4.5 });
+    // 4. Instanced Tropical Roadside Bushes, Ferns & Flowering Bougainvillea Shrubs (60 FPS!)
+    const bushGeo = new THREE.DodecahedronGeometry(0.85, 1);
+    const bushMat = new THREE.MeshStandardMaterial({ roughness: 0.82 });
+    const bushSpecs = [];
+    const bushPalette = [
+      new THREE.Color(0x2a7a34),
+      new THREE.Color(0x3f963d),
+      new THREE.Color(0x1f612d),
+      new THREE.Color(0xe6297b),
+      new THREE.Color(0xf59e0b)
+    ];
+    for (let i = 0; i < loopSamples.length; i += 2) {
+      const s = loopSamples[i];
+      const out = this._outwardNormal(s);
+      for (const side of [-1, 1]) {
+        if (rng() > 0.62) continue;
+        const dist = s.width * 0.5 + 3.1 + rng() * 3.8;
+        const bx = s.point.x + out.x * dist * side;
+        const bz = s.point.z + out.z * dist * side;
+        if (this._tooCloseToRoad(bx, bz, 2.7)) continue;
+        const by = this.getGroundHeight(bx, bz);
+        if (by < 0.2) continue;
+        const sc = 0.55 + rng() * 0.78;
+        dummy.position.set(bx, by + sc * 0.42, bz);
+        dummy.rotation.set(rng() * 0.4, rng() * Math.PI * 2, rng() * 0.4);
+        dummy.scale.set(sc * 1.25, sc * 0.82, sc * 1.25);
+        dummy.updateMatrix();
+        bushSpecs.push({
+          mat: dummy.matrix.clone(),
+          col: bushPalette[rng() > 0.82 ? (3 + Math.floor(rng() * 2)) : Math.floor(rng() * 3)]
+        });
+      }
+    }
+    if (bushSpecs.length > 0) {
+      const bInst = new THREE.InstancedMesh(bushGeo, bushMat, bushSpecs.length);
+      bushSpecs.forEach((b, idx) => {
+        bInst.setMatrixAt(idx, b.mat);
+        bInst.setColorAt(idx, b.col);
+      });
+      bInst.instanceMatrix.needsUpdate = true;
+      if (bInst.instanceColor) bInst.instanceColor.needsUpdate = true;
+      bInst.castShadow = true;
+      this.group.add(bInst);
+    }
+
+    // 5. Instanced Coastal Laterite Shoreline Boulders & Rocks along Surf Edge (Reference 1!)
+    const rockGeo = new THREE.DodecahedronGeometry(1.4, 1);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x5d4a42, roughness: 0.94, flatShading: true });
+    const rockMats = [];
+    for (let i = 0; i < this.coastlineContour.length; i += 2) {
+      const pt = this.coastlineContour[i];
+      for (let k = 0; k < 2; k++) {
+        const rx = pt.x + (rng() - 0.5) * 6.5;
+        const rz = pt.z + (rng() - 0.5) * 6.5;
+        const sc = 0.65 + rng() * 1.35;
+        dummy.position.set(rx, -0.15 + sc * 0.25, rz);
+        dummy.rotation.set(rng(), rng() * Math.PI, rng());
+        dummy.scale.set(sc * 1.3, sc * 0.72, sc * 1.1);
+        dummy.updateMatrix();
+        rockMats.push(dummy.matrix.clone());
+      }
+    }
+    if (rockMats.length > 0) {
+      const rInst = new THREE.InstancedMesh(rockGeo, rockMat, rockMats.length);
+      rockMats.forEach((m, idx) => rInst.setMatrixAt(idx, m));
+      rInst.instanceMatrix.needsUpdate = true;
+      this.group.add(rInst);
+    }
+  }
+
+  /**
+   * Stage 6: Roadside Street Furniture (Colonial Streetlights, Goa Bus Stops, Benches & Dustbins)
+   * Placed strictly outside driving lanes & crosswalks!
+   */
+  _buildStreetFurniture() {
+    const loopSamples = this.roads[0].samples;
+
+    // 1. Curved Colonial Coastal Streetlights along outer highway
+    for (let i = 5; i < loopSamples.length; i += 12) {
+      const s = loopSamples[i];
+      const inDir = this._outwardNormal(s).multiplyScalar(-1);
+      const lx = s.point.x + inDir.x * (s.width * 0.5 + 1.85);
+      const lz = s.point.z + inDir.z * (s.width * 0.5 + 1.85);
+      if (this.junctionPoints.some((jp) => Math.hypot(lx - jp.x, lz - jp.z) < 11)) continue;
+      if (this._tooCloseToRoad(lx, lz, 1.5)) continue;
+
+      const lamp = createColonialStreetlight(this.envMats);
+      lamp.position.set(lx, s.point.y, lz);
+      // Aim curved arm inward over the coastal roadway
+      lamp.rotation.y = Math.atan2(-inDir.z, -inDir.x);
+      this.group.add(lamp);
+    }
+
+    // 2. Covered Goa Public Bus Stops (3 scenic stops along the coastal route)
+    for (const idx of [24, 118, 194]) {
+      const s = loopSamples[idx % loopSamples.length];
+      const inDir = this._outwardNormal(s).multiplyScalar(-1);
+      const bx = s.point.x + inDir.x * (s.width * 0.5 + 3.4);
+      const bz = s.point.z + inDir.z * (s.width * 0.5 + 3.4);
+      if (this._tooCloseToRoad(bx, bz, 2.5)) continue;
+      if (this.colliders.some((c) => Math.hypot(bx - c.x, bz - c.z) < c.r + 3.5)) continue;
+
+      const stop = createGoaBusStop(this.textures, this.envMats);
+      stop.position.set(bx, s.point.y, bz);
+      stop.rotation.y = Math.atan2(-inDir.x, -inDir.z);
+      this.group.add(stop);
+      this.colliders.push({ x: bx, z: bz, r: 2.2 });
+    }
+
+    // 3. Roadside Timber Benches & Coastal Dustbins on scenic ocean-side sidewalk bays
+    for (let i = 16; i < loopSamples.length; i += 34) {
+      const s = loopSamples[i];
+      const out = this._outwardNormal(s);
+      const bx = s.point.x + out.x * (s.width * 0.5 + 2.8);
+      const bz = s.point.z + out.z * (s.width * 0.5 + 2.8);
+      if (this.junctionPoints.some((jp) => Math.hypot(bx - jp.x, bz - jp.z) < 12)) continue;
+      if (this._tooCloseToRoad(bx, bz, 2.1)) continue;
+
+      const bench = createRoadsideBenchAndBin(this.envMats);
+      bench.position.set(bx, s.point.y, bz);
+      bench.rotation.y = Math.atan2(-out.x, -out.z);
+      this.group.add(bench);
     }
   }
 
@@ -1211,220 +1502,26 @@ export class GoaWorld {
   }
 
   /**
-   * Smooth Curved Coconut Palm with Layered Feathered Frond Clusters & Coconuts.
+   * Upgraded Realistic Curved Coconut Palm (Ringed Bark + Alpha-Cutout Feathered Fronds!)
    */
   _createFeatheredPalm(rng) {
-    const root = new THREE.Group();
-    const trunkMat = new THREE.MeshStandardMaterial({ color: PALETTE.palmTrunk, roughness: 0.92 });
-    const leafDark = new THREE.MeshStandardMaterial({ color: 0x2a7438, roughness: 0.72, side: THREE.DoubleSide });
-    const leafSun = new THREE.MeshStandardMaterial({ color: 0x4e9b45, roughness: 0.68, side: THREE.DoubleSide });
-    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x627c32, roughness: 0.8 });
-
-    const totalH = 7.2 + rng() * 3.4;
-    const leanX = 1.1 + rng() * 1.4;
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(leanX * 0.28, totalH * 0.36, 0),
-      new THREE.Vector3(leanX * 0.72, totalH * 0.72, 0),
-      new THREE.Vector3(leanX, totalH, 0)
-    ]);
-
-    // Smooth curved trunk via TubeGeometry
-    const trunkGeo = new THREE.TubeGeometry(curve, 8, 0.24, 7, false);
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.castShadow = true;
-    root.add(trunk);
-
-    const crown = new THREE.Group();
-    crown.position.set(leanX, totalH, 0);
-
-    // Coconut cluster nestled under crown
-    for (let c = 0; c < 3; c++) {
-      const a = (c / 3) * Math.PI * 2;
-      const nut = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), coconutMat);
-      nut.position.set(Math.cos(a) * 0.28, -0.26, Math.sin(a) * 0.28);
-      crown.add(nut);
-    }
-
-    // Build arched feathered palm frond (stem + 3 drooping leaflet blades)
-    const makeFrond = (len, mat) => {
-      const fg = new THREE.Group();
-      const segs = 3;
-      const segLen = len / segs;
-      let y = 0;
-      let z = 0;
-      for (let s = 0; s < segs; s++) {
-        const w = (1.15 - s * 0.26) * (len / 4.0);
-        const blade = new THREE.Mesh(new THREE.PlaneGeometry(w, segLen * 1.12), mat);
-        blade.rotation.x = -Math.PI * 0.5 + 0.14 + s * 0.24;
-        blade.position.set(0, y - s * 0.14, z + segLen * 0.5);
-        fg.add(blade);
-        y -= s * 0.26;
-        z += segLen * 0.94;
-      }
-      return fg;
-    };
-
-    // Lower drooping tier (7 fronds) + upper sunlit crown tier (5 fronds)
-    for (let f = 0; f < 7; f++) {
-      const frond = makeFrond(4.0 + rng() * 0.6, leafDark);
-      frond.rotation.y = (f / 7) * Math.PI * 2 + rng() * 0.2;
-      frond.rotation.x = 0.22 + rng() * 0.14;
-      crown.add(frond);
-    }
-    for (let f = 0; f < 5; f++) {
-      const frond = makeFrond(3.2 + rng() * 0.5, leafSun);
-      frond.rotation.y = (f / 5) * Math.PI * 2 + 0.35;
-      frond.rotation.x = -0.22 + rng() * 0.14;
-      frond.position.y = 0.22;
-      crown.add(frond);
-    }
-
-    root.add(crown);
-    return { root, crown };
+    return createRealisticCoconutPalm(rng, this.envMats);
   }
 
   _createFontainhasVilla(rng, tall) {
-    const villa = new THREE.Group();
-    const w = 6.8 + rng() * 2.4;
-    const d = 5.4 + rng() * 2.0;
-    const h = (tall ? 6.8 : 5.0) + rng() * 1.8;
-
-    const wallMat = this.plasterMats[Math.floor(rng() * this.plasterMats.length)];
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-    body.position.y = h * 0.5;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    villa.add(body);
-
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.32, 0.28, d + 0.32), this.whiteTrimMat);
-    cornice.position.y = h - 0.12;
-    villa.add(cornice);
-
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.82, 2.5, 4), this.tileRoofMat);
-    roof.position.y = h + 1.25;
-    roof.rotation.y = Math.PI * 0.25;
-    roof.castShadow = true;
-    villa.add(roof);
-
-    // Goan Balcão Porch with White Columns
-    const pD = 1.9;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.45, pD), this.whiteTrimMat);
-    plinth.position.set(0, 0.22, d * 0.5 + pD * 0.5);
-    villa.add(plinth);
-    for (const px of [-w * 0.36, 0, w * 0.36]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.8, 8), this.whiteTrimMat);
-      col.position.set(px, 1.8, d * 0.5 + pD - 0.22);
-      villa.add(col);
-    }
-    const pRoof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.2, pD + 0.48), this.tileRoofMat);
-    pRoof.position.set(0, 3.25, d * 0.5 + pD * 0.5);
-    pRoof.rotation.x = 0.22;
-    villa.add(pRoof);
-
-    // Upper Colonial Balcony with Wrought-Iron Railings on taller villas!
-    if (h > 5.8) {
-      const balcFloor = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.16, 1.15), this.whiteTrimMat);
-      balcFloor.position.set(0, 3.85, d * 0.5 + 0.55);
-      const railTop = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.06, 0.06), this.ironMat);
-      railTop.position.set(0, 4.72, d * 0.5 + 1.08);
-      villa.add(balcFloor, railTop);
-      for (let bx = -w * 0.28; bx <= w * 0.28; bx += 0.52) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.85, 0.04), this.ironMat);
-        post.position.set(bx, 4.3, d * 0.5 + 1.08);
-        villa.add(post);
-      }
-    }
-
-    // Glowing Dusk Windows + White Stucco Frames + Louvered Wooden Shutters
-    const winGeo = new THREE.PlaneGeometry(0.95, 1.3);
-    const frameGeo = new THREE.BoxGeometry(1.24, 1.56, 0.12);
-    const shutterGeo = new THREE.BoxGeometry(0.28, 1.32, 0.08);
-    const cols = w > 7.4 ? 3 : 2;
-    const rows = h > 5.8 ? 2 : 1;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const wx = ((c + 0.5) / cols - 0.5) * (w * 0.72);
-        const wy = 1.9 + r * 2.65;
-        if (wy < h - 0.85) {
-          const fr = new THREE.Mesh(frameGeo, this.whiteTrimMat);
-          fr.position.set(wx, wy, d * 0.5 + 0.02);
-          const wn = new THREE.Mesh(winGeo, this.windowMat);
-          wn.position.set(wx, wy, d * 0.5 + 0.09);
-          const shL = new THREE.Mesh(shutterGeo, this.shutterMat);
-          shL.position.set(wx - 0.64, wy, d * 0.5 + 0.09);
-          const shR = new THREE.Mesh(shutterGeo, this.shutterMat);
-          shR.position.set(wx + 0.64, wy, d * 0.5 + 0.09);
-          villa.add(fr, wn, shL, shR);
-        }
-      }
-    }
-
-    // Bougainvillea magenta flower cluster
-    const bougMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.bougainvillea[Math.floor(rng() * PALETTE.bougainvillea.length)],
-      roughness: 0.75
-    });
-    const side = rng() > 0.5 ? 1 : -1;
-    for (let b = 0; b < 4; b++) {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), bougMat);
-      puff.position.set(side * (w * 0.34) + (rng() - 0.5), 2.95 + (rng() - 0.3) * 1.0, d * 0.5 + pD - 0.2);
-      villa.add(puff);
-    }
-
-    return villa;
+    return createFontainhasResidence(rng, this.envMats, tall);
   }
 
+  /**
+   * Stage 3: Individually Architected Coastal Shops (rotates cleanly across Juice & Shake Pavilions,
+   * Ice Cream & Gelato Parlors, Coconut Water Stalls, and Beach Shack Restaurants — ZERO generic boxes!)
+   */
   _createGoanShop(idx) {
-    const shop = new THREE.Group();
-    const w = 7.0;
-    const d = 5.6;
-    const h = 4.8;
-
-    const wallMat = this.plasterMats[idx % this.plasterMats.length];
-    const awningCol = [0xe64a45, 0x1fa8a8, 0xf5b82e, 0x2d6aa6, 0xd9387a][idx % 5];
-    const awningMat = new THREE.MeshStandardMaterial({ color: awningCol, roughness: 0.72 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6e442c, roughness: 0.85 });
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-    body.position.y = h * 0.5;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    shop.add(body);
-
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 2.2, 4), this.tileRoofMat);
-    roof.position.y = h + 1.1;
-    roof.rotation.y = Math.PI * 0.25;
-    roof.scale.set(1.05, 1, 0.88);
-    shop.add(roof);
-
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.2, 0.16), this.whiteTrimMat);
-    frame.position.set(-1.1, 1.55, d * 0.5 + 0.04);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 1.85), this.windowMat);
-    glass.position.set(-1.1, 1.55, d * 0.5 + 0.13);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.4, 0.14), woodMat);
-    door.position.set(2.0, 1.2, d * 0.5 + 0.05);
-    shop.add(frame, glass, door);
-
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.22, 2.2), awningMat);
-    awning.position.set(0, 3.05, d * 0.5 + 0.95);
-    awning.rotation.x = 0.24;
-    shop.add(awning);
-
-    const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(4.6, 1.25, 0.16),
-      new THREE.MeshBasicMaterial({ map: this.shopSigns[idx % this.shopSigns.length] })
-    );
-    sign.position.set(0, 4.02, d * 0.5 + 0.18);
-    shop.add(sign);
-
-    const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), woodMat);
-    uPole.position.set(-1.6, 1.1, d * 0.5 + 2.3);
-    const uTop = new THREE.Mesh(new THREE.ConeGeometry(1.25, 0.45, 9), awningMat);
-    uTop.position.set(-1.6, 2.32, d * 0.5 + 2.3);
-    shop.add(uPole, uTop);
-
-    return shop;
+    const kind = idx % 4;
+    if (kind === 0) return createJuiceAndShakeShop(this.textures, this.envMats, idx);
+    if (kind === 1) return createIceCreamShop(this.textures, this.envMats);
+    if (kind === 2) return createCoconutWaterStall(this.textures, this.envMats);
+    return createBeachShackRestaurant(this.textures, this.envMats, idx, 0x24b8b5);
   }
 
   _buildSeagulls() {

@@ -11,7 +11,7 @@
   - Launcher wrapper: `/play-goa-ride` (`play-goa-ride.html`)
   - Direct game viewport: `/goa-ride-frontend/index.html`
 - **Current Hub Placement:** Linked in the Arcade Hub sidebar (`index.html` & `play-goa-ride.html`) directly below **🎬 ClipDeck** as **🌴 Goa Ride** during live testing. Once validated, it is planned to be promoted to a featured **"New Release"** banner section above `.games-grid` on `index.html`.
-- **Visual & Physics Edition:** `GoaRide_V10` — **2 Distinct Selectable Maps** (`🏖️ Baga Coastal Loop` classic beach ring vs `⛰️ Ghats Hairpin S-Circuit` non-circular straightaway, S-chicanes & mountain switchbacks with point-in-polygon terrain/coastline & live map swapping), **LARGE Ergonomic Multi-Touch Mobile Controls** (`92–138px` thumb pads with `+12px` hit-slop, simultaneous Steer + Gas + Nitro, and seamless left↔right thumb sliding), complete 6-vehicle transparent cutout lineup, 360° `GLTFLoader` support, **3 Time-of-Day lighting modes (`☀️ Day`, `🌅 Golden`, `🌙 Night`)**, and **💥 Accident Mode** with arcade collapse physics.
+- **Visual & Physics Edition:** `GoaRide_V18` — **Complete Open-World Goa Environment & 6-Vehicle Standardized 3D PBR System**: clean realistic coastal asphalt (zero puddle artifacts), paver sidewalks & drainage gutters, upgraded Panaji roundabout, ringed-bark feathered coconut palms & tropical canopy trees, beach umbrellas/loungers/boardwalks/boulders/red coastal fences, 4 distinct coastal shop architectures (Beach Shack Restaurants, Juice & Shake Pavilions, Coconut Water Stalls, Ice Cream Parlors), 3 Portuguese-Goan beach hotels with turquoise swimming pools, upgraded multi-volume Fontainhas houses with projecting balconies, colonial streetlights & Goa bus stops, plus 6 standardized sculpted vehicles, 2 maps, 3 camera modes, Day/Golden/Night illumination, and rigged CC0 riders (`kabir.glb`, `maya.glb`).
 
 ---
 
@@ -111,9 +111,9 @@ Because the game runs inside `<iframe id="gameIframe">` on `play-goa-ride.html`:
 - **Run locally:** `npm run dev` (serves root at `http://localhost:3000` with clean URLs via `serve.json`).
 - **Storage Key (`localStorage`):** `goa_ride_state_v1` storing `{ quality, vehicle, character, mode, mapId, timeOfDay, volume, muted, coins, tasksCompleted, racesWon, takedowns, viewpointsFound }`.
 - **Current Cache Versions (bump on every edit):**
-  - `play-goa-ride.html`: iframe `src="goa-ride-frontend/index.html?v=GoaRide_V10"`
-  - `goa-ride-frontend/index.html`: `style.css?v=9`, `js/main.js?v=9`
-  - `sw.js`: `CACHE_NAME = 'arcade-hub-cache-v479'` (precaches all 6 vehicle cutouts + 4 character cutouts/avatars/faces + `assets/models/manifest.json`)
+  - `play-goa-ride.html`: iframe `src="goa-ride-frontend/index.html?v=GoaRide_V18"`
+  - `goa-ride-frontend/index.html`: `style.css?v=17`, `js/main.js?v=17`
+  - `sw.js`: `CACHE_NAME = 'arcade-hub-cache-v490'` (precaches all 6 vehicle cutouts + character cutouts/avatars/faces + `assets/models/manifest.json`)
 - **Git Hygiene:** Always stage specific files only (do not commit unrelated local working-tree files like `neon-ghat-drift-frontend/*` or `sunset-coast-moto-frontend/`).
 
 ---

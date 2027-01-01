@@ -89,15 +89,17 @@ export class GoaTextureFactory {
   }
 
   /**
-   * Paired PBR Coastal Asphalt:
-   * - Albedo: dark stone aggregate, worn tire tracks, crisp edge lines & dashed center markings
-   * - Normal: micro stone aggregate grain
-   * - Roughness: gritty tarmac mixed with damp sunset-reflective coastal sheen patches
+   * Paired PBR Coastal Asphalt (V18 Clean Realistic Indian Tourist Road):
+   * - Albedo: fine multi-scale stone aggregate, subtle worn wheel tracks, micro-cracks,
+   *   crisp warm-white shoulder edge lines & authentic Indian golden-yellow dashed centerline
+   * - Normal: micro stone aggregate grain + subtle tar seams
+   * - Roughness: realistic satin-matte tarmac (0.72 wheel tracks -> 0.88 coarse shoulder,
+   *   ZERO repeating circular puddle polka-dots!)
    */
   getAsphaltPBR() {
     if (this.cache.has('pbr-asphalt')) return this.cache.get('pbr-asphalt');
-    const w = 256;
-    const h = 256;
+    const w = 512;
+    const h = 512;
 
     const heightCanvas = document.createElement('canvas');
     heightCanvas.width = w;
@@ -106,89 +108,303 @@ export class GoaTextureFactory {
     hCtx.fillStyle = '#808080';
     hCtx.fillRect(0, 0, w, h);
 
-    // Deterministic stone grain noise into height canvas
-    for (let i = 0; i < 6500; i++) {
-      const x = (i * 73 + (i >> 3) * 17) % w;
-      const y = (i * 197 + (i >> 2) * 31) % h;
-      const g = 92 + ((i * 29) % 76);
+    // Fine multi-scale stone aggregate grain
+    for (let i = 0; i < 24000; i++) {
+      const x = (i * 131 + (i >> 3) * 37) % w;
+      const y = (i * 353 + (i >> 2) * 59) % h;
+      const g = 96 + ((i * 29) % 68);
       hCtx.fillStyle = `rgb(${g},${g},${g})`;
       hCtx.fillRect(x, y, 2, 2);
     }
-    // Subtle transverse tar repair seam
-    hCtx.fillStyle = '#565656';
-    hCtx.fillRect(0, 124, w, 3);
+    // Subtle tar repair seams
+    hCtx.fillStyle = '#606060';
+    hCtx.fillRect(0, 188, w, 2);
+    hCtx.fillRect(0, 412, w, 2);
 
     const map = this._makeCanvasTex('asphalt-albedo', w, h, (ctx) => {
-      ctx.fillStyle = '#2d2b33';
+      // Rich dark-charcoal coastal Indian asphalt base
+      ctx.fillStyle = '#34363d';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 6500; i++) {
-        const x = (i * 73 + (i >> 3) * 17) % w;
-        const y = (i * 197 + (i >> 2) * 31) % h;
-        const s = 36 + ((i * 29) % 28);
-        ctx.fillStyle = `rgb(${s},${s - 1},${s + 4})`;
+
+      // Multi-scale mineral aggregate speckle
+      for (let i = 0; i < 24000; i++) {
+        const x = (i * 131 + (i >> 3) * 37) % w;
+        const y = (i * 353 + (i >> 2) * 59) % h;
+        const s = 42 + ((i * 29) % 26);
+        ctx.fillStyle = `rgb(${s},${s + 1},${s + 4})`;
         ctx.fillRect(x, y, 2, 2);
       }
-      // Subtle darkened worn tire tracks in each lane
+
+      // Subtle dusty warm coastal sand drift near road edges
+      const leftDust = ctx.createLinearGradient(0, 0, 34, 0);
+      leftDust.addColorStop(0, 'rgba(182, 152, 114, 0.32)');
+      leftDust.addColorStop(1, 'rgba(182, 152, 114, 0)');
+      ctx.fillStyle = leftDust;
+      ctx.fillRect(0, 0, 34, h);
+
+      const rightDust = ctx.createLinearGradient(w - 34, 0, w, 0);
+      rightDust.addColorStop(0, 'rgba(182, 152, 114, 0)');
+      rightDust.addColorStop(1, 'rgba(182, 152, 114, 0.32)');
+      ctx.fillStyle = rightDust;
+      ctx.fillRect(w - 34, 0, 34, h);
+
+      // Continuous subtle darkened tire-wear tracks in both driving lanes (zero circular spots!)
       const drawTrack = (cx) => {
-        const grad = ctx.createLinearGradient(cx - 22, 0, cx + 22, 0);
-        grad.addColorStop(0, 'rgba(15,13,20,0)');
-        grad.addColorStop(0.5, 'rgba(15,13,20,0.28)');
-        grad.addColorStop(1, 'rgba(15,13,20,0)');
+        const grad = ctx.createLinearGradient(cx - 46, 0, cx + 46, 0);
+        grad.addColorStop(0, 'rgba(18,19,24,0)');
+        grad.addColorStop(0.5, 'rgba(18,19,24,0.22)');
+        grad.addColorStop(1, 'rgba(18,19,24,0)');
         ctx.fillStyle = grad;
-        ctx.fillRect(cx - 22, 0, 44, h);
+        ctx.fillRect(cx - 46, 0, 92, h);
       };
-      drawTrack(62);
-      drawTrack(194);
+      drawTrack(126);
+      drawTrack(386);
 
-      // Damp coastal patches (slightly richer dark tint)
-      ctx.fillStyle = 'rgba(18, 22, 32, 0.24)';
+      // Subtle tar crack lines
+      ctx.strokeStyle = 'rgba(20, 20, 24, 0.35)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(82, 74, 34, 52, 0.2, 0, Math.PI * 2);
-      ctx.ellipse(180, 190, 28, 46, -0.15, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(0, 189);
+      ctx.lineTo(w, 189);
+      ctx.stroke();
 
-      // Crisp warm-white outer lane lines
-      ctx.fillStyle = 'rgba(255, 246, 226, 0.85)';
-      ctx.fillRect(8, 0, 6, h);
-      ctx.fillRect(w - 14, 0, 6, h);
+      // Crisp warm-white outer shoulder lines
+      ctx.fillStyle = 'rgba(248, 244, 232, 0.88)';
+      ctx.fillRect(18, 0, 10, h);
+      ctx.fillRect(w - 28, 0, 10, h);
 
-      // Golden dashed centerline baked cleanly into asphalt
-      ctx.fillStyle = '#ffd98a';
-      ctx.fillRect(w * 0.5 - 3, 18, 6, 92);
-      ctx.fillRect(w * 0.5 - 3, 146, 6, 92);
+      // Authentic Indian coastal highway golden-yellow dashed centerline
+      ctx.fillStyle = '#f6c84c';
+      ctx.fillRect(w * 0.5 - 5, 28, 10, 184);
+      ctx.fillRect(w * 0.5 - 5, 284, 10, 184);
     }, 1, 1);
     map.wrapS = THREE.RepeatWrapping;
     map.wrapT = THREE.RepeatWrapping;
 
     const roughnessMap = this._makeCanvasTex('asphalt-rough', w, h, (ctx) => {
-      ctx.fillStyle = '#bcbcbc'; // ~0.73 satin coastal tarmac base
+      // Matte-satin dry coastal asphalt base (~0.86 roughness — zero wet polka-dots!)
+      ctx.fillStyle = '#dcdcdc';
       ctx.fillRect(0, 0, w, h);
-      // Warm sunset-reflective worn tire tracks (~0.42 roughness)
-      ctx.fillStyle = '#6e6e6e';
-      ctx.fillRect(46, 0, 32, h);
-      ctx.fillRect(178, 0, 32, h);
-      // Glossy damp coastal sunset sheen pools (~0.16 roughness for rich golden-hour reflections!)
-      const p1 = ctx.createRadialGradient(82, 74, 4, 82, 74, 54);
-      p1.addColorStop(0, '#262626');
-      p1.addColorStop(0.6, '#484848');
-      p1.addColorStop(1, 'rgba(188,188,188,0)');
-      ctx.fillStyle = p1;
-      ctx.fillRect(18, 10, 128, 128);
 
-      const p2 = ctx.createRadialGradient(180, 190, 4, 180, 190, 50);
-      p2.addColorStop(0, '#2c2c2c');
-      p2.addColorStop(0.6, '#505050');
-      p2.addColorStop(1, 'rgba(188,188,188,0)');
-      ctx.fillStyle = p2;
-      ctx.fillRect(120, 130, 120, 120);
+      // Smoothly worn satin tire tracks (~0.70 roughness for gentle golden-hour road sheen)
+      const drawRoughTrack = (cx) => {
+        const g = ctx.createLinearGradient(cx - 48, 0, cx + 48, 0);
+        g.addColorStop(0, 'rgba(176,176,176,0)');
+        g.addColorStop(0.5, 'rgba(176,176,176,1)');
+        g.addColorStop(1, 'rgba(176,176,176,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - 48, 0, 96, h);
+      };
+      drawRoughTrack(126);
+      drawRoughTrack(386);
+
+      // Subtle stone grain roughness variation
+      for (let i = 0; i < 6000; i++) {
+        const x = (i * 97 + (i >> 2) * 23) % w;
+        const y = (i * 223 + (i >> 3) * 41) % h;
+        const v = 195 + ((i * 17) % 45);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
     }, 1, 1, false);
     roughnessMap.wrapS = THREE.RepeatWrapping;
     roughnessMap.wrapT = THREE.RepeatWrapping;
 
-    const normalMap = this._heightToNormalTex('asphalt-normal', heightCanvas, 1.8, 1, 1);
+    const normalMap = this._heightToNormalTex('asphalt-normal', heightCanvas, 1.35, 1, 1);
 
     const pbr = { map, normalMap, roughnessMap };
     this.cache.set('pbr-asphalt', pbr);
+    return pbr;
+  }
+
+  /**
+   * Paired PBR Coastal Paver Sidewalk & Footpath with concrete drainage edge.
+   */
+  getSidewalkPBR() {
+    if (this.cache.has('pbr-sidewalk')) return this.cache.get('pbr-sidewalk');
+    const w = 256;
+    const h = 256;
+    const hc = document.createElement('canvas');
+    hc.width = w;
+    hc.height = h;
+    const hCtx = hc.getContext('2d');
+    hCtx.fillStyle = '#383838';
+    hCtx.fillRect(0, 0, w, h);
+
+    const rows = 8;
+    const cols = 4;
+    const rh = h / rows;
+    const cw = w / cols;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (cw * 0.5);
+      for (let c = -1; c <= cols; c++) {
+        hCtx.fillStyle = '#d2d2d2';
+        hCtx.fillRect(c * cw + off + 3, r * rh + 3, cw - 6, rh - 6);
+      }
+    }
+
+    const map = this._makeCanvasTex('sidewalk-albedo', w, h, (ctx) => {
+      ctx.fillStyle = '#8f7b68';
+      ctx.fillRect(0, 0, w, h);
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const v = ((r * 19 + c * 31) & 15) - 7;
+          const isTerracotta = (r + c) % 4 === 0;
+          ctx.fillStyle = isTerracotta
+            ? `rgb(${194 + v}, ${134 + v}, ${104 + v})`
+            : `rgb(${216 + v}, ${196 + v}, ${168 + v})`;
+          ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+        }
+      }
+      // Subtle concrete gutter shadow strip along road edges
+      ctx.fillStyle = 'rgba(65, 58, 52, 0.25)';
+      ctx.fillRect(0, 0, 14, h);
+      ctx.fillRect(w - 14, 0, 14, h);
+    }, 1, 1);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+
+    const normalMap = this._heightToNormalTex('sidewalk-normal', hc, 2.0, 1, 1);
+    const pbr = { map, normalMap };
+    this.cache.set('pbr-sidewalk', pbr);
+    return pbr;
+  }
+
+  /**
+   * Paired PBR Ringed Coconut Palm Bark Texture.
+   */
+  getPalmBarkPBR() {
+    if (this.cache.has('pbr-palmbark')) return this.cache.get('pbr-palmbark');
+    const w = 128;
+    const h = 256;
+    const hc = document.createElement('canvas');
+    hc.width = w;
+    hc.height = h;
+    const hCtx = hc.getContext('2d');
+    hCtx.fillStyle = '#808080';
+    hCtx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) {
+      hCtx.fillStyle = '#d8d8d8';
+      hCtx.fillRect(0, y, w, 10);
+      hCtx.fillStyle = '#303030';
+      hCtx.fillRect(0, y + 10, w, 6);
+    }
+
+    const map = this._makeCanvasTex('palmbark-albedo', w, h, (ctx) => {
+      ctx.fillStyle = '#6f533c';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 16) {
+        const shade = ((y * 13) % 18) - 9;
+        ctx.fillStyle = `rgb(${124 + shade}, ${96 + Math.floor(shade * 0.7)}, ${72 + Math.floor(shade * 0.5)})`;
+        ctx.fillRect(0, y, w, 11);
+        ctx.fillStyle = '#4a3525';
+        ctx.fillRect(0, y + 11, w, 5);
+      }
+    }, 1, 3);
+    const normalMap = this._heightToNormalTex('palmbark-normal', hc, 2.4, 1, 3);
+    const pbr = { map, normalMap };
+    this.cache.set('pbr-palmbark', pbr);
+    return pbr;
+  }
+
+  /**
+   * High-Detail Alpha-Cutout Feathered Coconut Palm Frond Texture:
+   * Draws a central golden-green midrib with 22 pairs of individual drooping leaflets!
+   */
+  getPalmFrondAlphaTex(tone = 'rich') {
+    const key = `palm-frond-alpha-${tone}`;
+    if (this.cache.has(key)) return this.cache.get(key);
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 512);
+
+    const midCol = tone === 'sun' ? '#7fa83b' : '#587d2c';
+    const leafDark = tone === 'sun' ? '#3d8b37' : '#22632d';
+    const leafBright = tone === 'sun' ? '#6db846' : '#3d8a3c';
+
+    // Central stem midrib
+    ctx.strokeStyle = midCol;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(128, 504);
+    ctx.lineTo(128, 16);
+    ctx.stroke();
+
+    // 22 pairs of individual slender feathered coconut leaflets tapering toward the frond tip
+    const pairs = 22;
+    for (let i = 0; i < pairs; i++) {
+      const t = i / (pairs - 1); // 0 = base, 1 = tip
+      const y = 472 - t * 442;
+      const env = Math.sin(Math.pow(t, 0.72) * Math.PI * 0.94 + 0.14);
+      const len = 34 + env * 86;
+      const droop = 22 + (1 - t) * 26;
+      const wLeaf = 6.5 + env * 4.5;
+
+      for (const s of [-1, 1]) {
+        const grad = ctx.createLinearGradient(128, y, 128 + s * len, y - droop);
+        grad.addColorStop(0, leafDark);
+        grad.addColorStop(0.65, leafBright);
+        grad.addColorStop(1, tone === 'sun' ? '#8cc94e' : '#559c43');
+        ctx.fillStyle = grad;
+
+        ctx.beginPath();
+        ctx.moveTo(128, y);
+        ctx.quadraticCurveTo(128 + s * len * 0.52, y - droop * 0.25 - wLeaf, 128 + s * len, y - droop);
+        ctx.quadraticCurveTo(128 + s * len * 0.48, y - droop * 0.25 + wLeaf * 0.65, 128, y + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.cache.set(key, tex);
+    return tex;
+  }
+
+  /**
+   * Paired PBR Shaggy Dried Palm-Thatch Texture for Goa Beach Shacks & Juice Pavilions.
+   */
+  getThatchPBR() {
+    if (this.cache.has('pbr-thatch')) return this.cache.get('pbr-thatch');
+    const w = 256;
+    const h = 256;
+    const hc = document.createElement('canvas');
+    hc.width = w;
+    hc.height = h;
+    const hCtx = hc.getContext('2d');
+    hCtx.fillStyle = '#707070';
+    hCtx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4200; i++) {
+      const x = (i * 53) % w;
+      const y = (i * 19) % h;
+      const g = 70 + ((i * 37) % 140);
+      hCtx.fillStyle = `rgb(${g},${g},${g})`;
+      hCtx.fillRect(x, y, 2, 18);
+    }
+
+    const map = this._makeCanvasTex('thatch-albedo', w, h, (ctx) => {
+      ctx.fillStyle = '#9c7844';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4200; i++) {
+        const x = (i * 53) % w;
+        const y = (i * 19) % h;
+        const v = ((i * 29) % 44) - 22;
+        ctx.fillStyle = `rgb(${168 + v}, ${132 + Math.floor(v * 0.8)}, ${76 + Math.floor(v * 0.5)})`;
+        ctx.fillRect(x, y, 2, 18);
+      }
+      // Subtle horizontal layered thatch eave shadows
+      ctx.fillStyle = 'rgba(46, 30, 14, 0.24)';
+      for (let y = 42; y < h; y += 52) ctx.fillRect(0, y, w, 6);
+    }, 2, 2);
+
+    const normalMap = this._heightToNormalTex('thatch-normal', hc, 2.5, 2, 2);
+    const pbr = { map, normalMap };
+    this.cache.set('pbr-thatch', pbr);
     return pbr;
   }
 

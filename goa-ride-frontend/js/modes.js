@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { PALETTE } from './config.js';
-import { createCoilSpring, createSculptedGTWing, createContouredBucketSeat } from './procedural-parts.js';
 
 /**
  * Goa Ride Game Mode Controller:
@@ -11,9 +10,10 @@ import { createCoilSpring, createSculptedGTWing, createContouredBucketSeat } fro
  *    3-2-1-GO countdown, live position tracker (1st/5th), nitro boost pickups, & podium results!
  */
 export class GoaModeManager {
-  constructor(scene, world) {
+  constructor(scene, world, playerVehicle = null) {
     this.scene = scene;
     this.world = world;
+    this.playerVehicle = playerVehicle;
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
@@ -253,12 +253,12 @@ export class GoaModeManager {
       });
     }
 
-    // 4 Competitive AI Rivals (2 Procedural Racing Scooters + 2 Procedural Beach Buggies)
+    // 4 Competitive AI Rivals using ONLY Standardized Approved Vehicles (Zero boxy buggies/legacy scooters!)
     const rivalDefs = [
-      { name: 'Vikram (Scooter)', type: 'scooter', color: PALETTE.rivalColors[0], baseSpeed: 28.5, lane: -2.4 },
-      { name: 'Maya (Buggy)', type: 'buggy', color: PALETTE.rivalColors[1], baseSpeed: 29.8, lane: 2.4 },
-      { name: 'Arjun (Scooter)', type: 'scooter', color: PALETTE.rivalColors[2], baseSpeed: 27.6, lane: -1.0 },
-      { name: 'Zoya (Buggy)', type: 'buggy', color: PALETTE.rivalColors[3], baseSpeed: 30.4, lane: 1.0 }
+      { name: 'Vikram (Porsche 911 GT)', type: 'gt911', color: 0xb81d2a, baseSpeed: 30.2, lane: 2.4 },
+      { name: 'Zoya (Beach Jeep)', type: 'jeep', color: 0x189ea8, baseSpeed: 29.4, lane: -2.4 },
+      { name: 'Arjun (Royal Enfield 350)', type: 'enfield', color: 0x262d36, baseSpeed: 28.6, lane: 1.0 },
+      { name: 'Priya (Classic Vespa)', type: 'vespa', color: 0xe85a4f, baseSpeed: 27.8, lane: -1.0 }
     ];
 
     for (const def of rivalDefs) {
@@ -280,207 +280,61 @@ export class GoaModeManager {
 
   _createRivalMesh(type, hex) {
     const g = new THREE.Group();
-    const wheels = [];
-    const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: hex,
-      metalness: 0.42,
-      roughness: 0.2,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.25
-    });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.72, metalness: 0.25 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xedf2f8, metalness: 0.92, roughness: 0.14 });
-    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.52 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfbf6ee, roughness: 0.55 });
-    const hlMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.1, 1.55) });
-    const tlMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.14, 0.12) });
+    let wheels = [];
 
-    const makeRivalWheel = (radius, width) => {
-      const wg = new THREE.Group();
-      const halfW = width * 0.5;
-      const innerR = radius * 0.6;
-      const pts = [
-        new THREE.Vector2(innerR, -halfW * 0.85),
-        new THREE.Vector2(radius * 0.88, -halfW),
-        new THREE.Vector2(radius, -halfW * 0.55),
-        new THREE.Vector2(radius, halfW * 0.55),
-        new THREE.Vector2(radius * 0.88, halfW),
-        new THREE.Vector2(innerR, halfW * 0.85)
-      ];
-      const tGeo = new THREE.LatheGeometry(pts, 16);
-      tGeo.rotateZ(Math.PI / 2);
-      wg.add(new THREE.Mesh(tGeo, darkMat));
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(innerR, innerR, width * 0.86, 12), chromeMat);
-      rim.rotation.z = Math.PI / 2;
-      wg.add(rim);
-      for (let s = 0; s < 5; s++) {
-        const sp = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, innerR * 1.8, radius * 0.12), chromeMat);
-        sp.rotation.x = (s / 5) * Math.PI;
-        wg.add(sp);
+    // Clone the EXACT approved high-detail standardized vehicle from GoaPlayerVehicle (shared GPU BufferGeometry!)
+    const cloned = this.playerVehicle
+      ? this.playerVehicle.createStandardizedClone(type, { colorHex: hex })
+      : null;
+
+    if (cloned) {
+      g.add(cloned.group);
+      wheels = cloned.wheels;
+    }
+
+    // Add an articulated helmeted AI racer on open vehicles (Royal Enfield, Classic Vespa, Beach Jeep)
+    if (type === 'vespa' || type === 'enfield' || type === 'jeep') {
+      const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.72 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2a313e, roughness: 0.78 });
+      const helmetMat = new THREE.MeshPhysicalMaterial({ color: hex, roughness: 0.22, metalness: 0.35, clearcoat: 1.0 });
+      const visorMat = new THREE.MeshPhysicalMaterial({ color: 0x0b121c, roughness: 0.05, metalness: 0.72, clearcoat: 1.0 });
+      const rider = new THREE.Group();
+
+      if (type === 'jeep') {
+        rider.position.set(0.42, 0.24, -0.22);
+      } else if (type === 'enfield') {
+        rider.position.set(0, 0.04, -0.02);
       }
-      return wg;
-    };
 
-    if (type === 'buggy') {
-      // Sculpted procedural off-road racing dune buggy (ExtrudeGeometry body + TubeGeometry rollcage + airfoil wing + coil springs!)
-      const prof = new THREE.Shape();
-      prof.moveTo(-1.42, 0.36);
-      prof.lineTo(1.52, 0.36);
-      prof.quadraticCurveTo(1.62, 0.62, 1.38, 0.78);
-      prof.lineTo(0.45, 0.94);
-      prof.lineTo(0.28, 0.72);
-      prof.lineTo(-0.78, 0.72);
-      prof.lineTo(-0.92, 0.98);
-      prof.lineTo(-1.48, 0.90);
-      prof.closePath();
-      const chGeo = new THREE.ExtrudeGeometry(prof, {
-        depth: 1.48,
-        bevelEnabled: true,
-        bevelThickness: 0.06,
-        bevelSize: 0.05,
-        bevelSegments: 3
-      });
-      chGeo.translate(0, 0, -0.74);
-      chGeo.rotateY(-Math.PI / 2);
-      const ch = new THREE.Mesh(chGeo, bodyMat);
-      ch.castShadow = true;
-      g.add(ch);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.12, 0.46, 10), jacketMat);
+      torso.scale.set(1.05, 1.0, 0.70);
+      torso.position.set(0, 1.16, -0.24);
+      torso.rotation.x = type === 'jeep' ? 0.06 : 0.20;
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.138, 12, 10), helmetMat);
+      helmet.position.set(0, 1.54, -0.18);
+      const visor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.142, 0.142, 0.072, 12, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
+        visorMat
+      );
+      visor.position.set(0, 1.54, -0.17);
+      rider.add(torso, helmet, visor);
 
-      // Full tubular rollcage + roof rally light bar
-      for (const rx of [-0.66, 0.66]) {
-        const cage = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(rx, 0.88, 0.48),
-          new THREE.Vector3(rx, 1.56, 0.16),
-          new THREE.Vector3(rx, 1.56, -0.76),
-          new THREE.Vector3(rx, 0.88, -1.32)
-        ]);
-        g.add(new THREE.Mesh(new THREE.TubeGeometry(cage, 14, 0.036, 6, false), darkMat));
-      }
-      const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 1.34, 8), darkMat);
-      topBar.rotation.z = Math.PI / 2;
-      topBar.position.set(0, 1.56, 0.16);
-      g.add(topBar);
-
-      // Sculpted NACA airfoil rear racing wing
-      const wing = createSculptedGTWing({ width: 1.52, paintMat: bodyMat, metalMat: darkMat, endplateMat: whiteMat });
-      wing.position.set(0, 1.44, -1.26);
-      g.add(wing);
-
-      // Contoured bucket seat + helmeted driver
-      const seat = createContouredBucketSeat({ leatherMat, frameMat: chromeMat });
-      seat.position.set(0, 0.62, -0.22);
-      g.add(seat);
-      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), whiteMat);
-      helmet.position.set(0, 1.32, -0.18);
-      g.add(helmet);
-
-      // Headlights + rear lightbar + 4 helical coil springs + spoked tires
-      for (const hx of [-0.52, 0.52]) {
-        const hl = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), hlMat);
-        hl.position.set(hx, 0.66, 1.58);
-        g.add(hl);
-      }
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.09, 0.06), tlMat);
-      tl.position.set(0, 0.82, -1.52);
-      g.add(tl);
-
-      for (const wx of [-0.90, 0.90]) {
-        for (const wz of [-0.98, 1.02]) {
-          const w = makeRivalWheel(0.41, 0.30);
-          w.position.set(wx, 0.41, wz);
-          g.add(w);
-          wheels.push(w);
-
-          const coil = createCoilSpring({
-            radius: 0.045,
-            height: 0.26,
-            turns: 5,
-            wireRadius: 0.009,
-            material: bodyMat,
-            damperMaterial: darkMat
-          });
-          coil.position.set(wx * 0.78, 0.60, wz);
-          g.add(coil);
+      for (const s of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.42, 4, 8), jacketMat);
+        arm.position.set(s * 0.20, 1.14, 0.06);
+        arm.rotation.x = Math.PI * 0.44;
+        arm.rotation.z = s * 0.16;
+        rider.add(arm);
+        if (type !== 'jeep') {
+          const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.40, 4, 8), pantsMat);
+          leg.position.set(s * 0.16, 0.64, -0.06);
+          leg.rotation.x = -0.32;
+          rider.add(leg);
         }
       }
-    } else {
-      // Sculpted Procedural Sport Vespa Racing Scooter + Articulated Helmeted Racer!
-      const cowlPts = [
-        new THREE.Vector2(0.01, -0.46),
-        new THREE.Vector2(0.14, -0.38),
-        new THREE.Vector2(0.22, -0.18),
-        new THREE.Vector2(0.23, 0.06),
-        new THREE.Vector2(0.17, 0.32),
-        new THREE.Vector2(0.01, 0.46)
-      ];
-      const cowlGeo = new THREE.LatheGeometry(cowlPts, 16);
-      cowlGeo.rotateX(Math.PI / 2);
-      const body = new THREE.Mesh(cowlGeo, bodyMat);
-      body.position.set(0, 0.54, -0.46);
-      body.castShadow = true;
-
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.74), bodyMat);
-      deck.position.set(0, 0.28, 0.04);
-      const saddle = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 6, 10), leatherMat);
-      saddle.rotation.x = Math.PI / 2;
-      saddle.scale.set(1.05, 0.58, 1.0);
-      saddle.position.set(0, 0.82, -0.38);
-
-      const shieldShape = new THREE.Shape();
-      shieldShape.moveTo(-0.23, 0);
-      shieldShape.quadraticCurveTo(-0.26, 0.40, -0.18, 0.76);
-      shieldShape.quadraticCurveTo(0, 0.82, 0.18, 0.76);
-      shieldShape.quadraticCurveTo(0.26, 0.40, 0.23, 0);
-      shieldShape.closePath();
-      const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 });
-      const shield = new THREE.Mesh(shieldGeo, bodyMat);
-      shield.position.set(0, 0.26, 0.42);
-      shield.rotation.x = -0.18;
-
-      const barCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.34, 1.03, 0.38),
-        new THREE.Vector3(-0.16, 1.05, 0.44),
-        new THREE.Vector3(0.16, 1.05, 0.44),
-        new THREE.Vector3(0.34, 1.03, 0.38)
-      ]);
-      const bar = new THREE.Mesh(new THREE.TubeGeometry(barCurve, 10, 0.016, 6, false), chromeMat);
-      const hl = new THREE.Mesh(new THREE.CircleGeometry(0.10, 12), hlMat);
-      hl.position.set(0, 1.03, 0.56);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.06), tlMat);
-      tl.position.set(0, 0.64, -0.92);
-      const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.56, 8), chromeMat);
-      exh.rotation.x = Math.PI / 2;
-      exh.position.set(0.24, 0.27, -0.70);
-
-      // Articulated helmeted racer leaning forward gripping the bars
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.12, 0.46, 10), whiteMat);
-      torso.scale.set(1.05, 1.0, 0.72);
-      torso.position.set(0, 1.14, -0.26);
-      torso.rotation.x = 0.22;
-      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), bodyMat);
-      helmet.position.set(0, 1.50, -0.16);
-      const visor = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.154, 0.154, 0.075, 12, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
-        darkMat
-      );
-      visor.position.set(0, 1.50, -0.15);
-      for (const s of [-1, 1]) {
-        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.44, 4, 8), whiteMat);
-        arm.position.set(s * 0.22, 1.15, 0.08);
-        arm.rotation.x = Math.PI * 0.42;
-        arm.rotation.z = s * 0.18;
-        g.add(arm);
-      }
-
-      g.add(body, deck, saddle, shield, bar, hl, tl, exh, torso, helmet, visor);
-      for (const wz of [-0.60, 0.62]) {
-        const w = makeRivalWheel(0.29, 0.155);
-        w.position.set(0, 0.29, wz);
-        g.add(w);
-        wheels.push(w);
-      }
+      g.add(rider);
     }
+
     return { root: g, wheels };
   }
 
